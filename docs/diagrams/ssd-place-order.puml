@@ -1,66 +1,38 @@
 @startuml ssd-place-order
 
-title FoodFlow - System Sequence Diagram (Iteration 1)
+title FoodFlow - SSD: Place Order (Iteration 2)
 
 hide footbox
 
 actor Customer
-participant ":FoodFlow" as System
-
-== Identify the Customer ==
-
-Customer -> System : registerCustomer(name, email, address)
-activate System
-System --> Customer : name, email, delivery address
-deactivate System
-
-== Browse and filter ==
-
-Customer -> System : listRestaurants()
-activate System
-System --> Customer : name, cuisine, district and delivery fee of each restaurant
-deactivate System
-
-Customer -> System : filterRestaurants(cuisine, district)
-activate System
-System --> Customer : name, cuisine, district and delivery fee of the matching restaurants
-deactivate System
-
-== View a menu ==
-
-Customer -> System : viewMenu(restaurantId)
-activate System
-System --> Customer : name and price of each item, grouped by category, and the delivery fee
-deactivate System
-
-== Manage the cart ==
-
-Customer -> System : addItem(itemId, quantity)
-activate System
-System --> Customer : line total, subtotal, delivery fee, total
-deactivate System
-
-Customer -> System : changeQuantity(itemId, newQuantity)
-activate System
-System --> Customer : line total, subtotal, total
-deactivate System
-
-Customer -> System : removeItem(itemId)
-activate System
-System --> Customer : subtotal, delivery fee, total
-deactivate System
-
-Customer -> System : viewCart()
-activate System
-System --> Customer : item name, unit price, quantity and line total for each line,\nsubtotal, delivery fee, total
-deactivate System
-
-== Place the order ==
+participant ":System" as System
 
 Customer -> System : placeOrder()
 activate System
-System --> Customer : order lines, subtotal, delivery fee, total
-System --> Customer : order number, status, restaurant, each order line with its line total,\nsubtotal, delivery fee, total, delivery address, payment method
+
+alt cart is empty
+    System --> Customer : refused: the cart must contain at least one item 
+else restaurant is closed now
+    System --> Customer : refused: the restaurant is closed 
+else subtotal is below the minimum basket
+    System --> Customer : refused: subtotal is below the minimum basket 
+else an item in the cart is unavailable
+    System --> Customer : refused: remove the unavailable item first 
+
+end
+
+System --> Customer : order number, status PLACED, order lines, subtotal,\ndelivery fee by distance, total, delivery address
+
 deactivate System
+
+opt Customer cancels the order
+    Customer -> System : cancelOrder(orderNumber)
+    activate System
+        System --> Customer : status CANCELLED 
+    alt order is not PLACED
+        System --> Customer : refused: only a PLACED order can be cancelled 
+    end
+    deactivate System
+end
 
 @enduml
