@@ -1,37 +1,30 @@
-# Vision and scope
+# Vision and scope (Iteration 2)
 
-### Problem statement
-Customers cannot easily compare restaurants or see the full price (items plus delivery fee) before ordering, restaurants lose orders through miscommunication, and couriers have no reliable way to find delivery jobs. FoodFlow connects Customers, Restaurants and Couriers on one platform and keeps every order traceable from placement to delivery.
+#### Problem statement
+Customers can't compare restaurants, restaurants lose orders, and couriers can't find delivery jobs. FoodFlow connects all three and keeps every order traceable from placement to delivery.
 
-### Actors
-- **Customer:** finds a meal quickly, sees the full price before ordering, and receives the order correctly.
-- **Restaurant owner:** publishes the menu and reaches more customers.
-- **Courier:** goes online, receives delivery jobs and earns money.
-- **Platform administrator:** oversees restaurants, couriers and orders; configures fees and promotions.
+#### Actors
+- **Customer:** finds a meal quickly, sees the full price before ordering, can cancel a PLACED order and follows its status.
+- **Restaurant owner:** maintains the menu, accepts (with a preparation time) or rejects orders, and marks them READY.
+- **Courier:** goes online or offline, is assigned deliveries automatically, picks up and delivers orders.
+- **Platform administrator:** oversees the platform, configures fees and promotions (later iteration).
 
-### Key features (whole product)
-Customers browse, search and filter restaurants, manage a cart, place orders (respecting opening hours and minimum basket), pay by several methods, use promotions, track orders, and rate restaurants and couriers. Restaurant owners manage menus and accept or reject orders. Couriers go online and are assigned deliveries automatically. The delivery fee is distance-based. Administrators oversee the platform.
+#### Key features (whole product)
+Customers browse, order, pay, track and rate; owners manage menus and orders; couriers are assigned deliveries automatically at a distance-based fee; administrators oversee the platform.
 
-### Iteration 1 scope
-A Customer can:
-- **Identify:** register with name, e-mail and delivery address (district and street), or continue by e-mail.
-- **Browse and filter:** list restaurants with cuisine, district and delivery fee; filter by cuisine and/or district.
-- **View a menu:** items grouped by category, with prices.
-- **Manage a cart:** add, change and remove items; view line totals, subtotal, delivery fee and total.
-- **Place an order:** cash on delivery; the order gets a number and status PLACED, a receipt is printed, the cart is emptied.
-- **My orders:** list the orders placed in this session.
+#### Iteration 2 scope
+- **F8 Manage the menu:** the owner logs in (restaurant id and PIN), adds an item, changes a price, marks an item available or unavailable.
+- **F9 Opening hours / F10 Minimum basket:** open/closed shown in listings; a closed restaurant cannot be ordered from; an order needs the minimum basket.
+- **F11 Accept or reject:** the owner lists new orders, accepts with 5–90 minutes or rejects with a reason, marks READY; the customer may cancel a PLACED order.
+- **F12–F14 Couriers:** a courier logs in (id and PIN), goes online or offline, is automatically assigned an accepted order (nearest free courier), picks it up and delivers it.
+- **F15 Distance-based fee:** 15.00 TL + 7.00 TL per started km between districts, fixed at placement.
+- **F16 Order status:** customers, owners and couriers see their orders and jobs.
+- **F17 Persistence:** customers, orders, menu changes and couriers survive a restart through our own DAL.
+- **F18 Logging:** every operation and refusal is written to `logs/foodflow.log`.
 
-**Out of scope:** owner, courier and administrator functions; status changes after PLACED, opening hours, minimum basket; promotions, distance-based fees, non-cash payment; tracking, notifications, ratings; authentication beyond e-mail, persistence between runs, graphical interface.
+**Out of scope (Iteration 3):** non-cash payments, promotions, notifications, ratings, administrator functions. The owner marks READY by hand.
 
-### Assumptions and constraints
-**Assumptions:**
-- A Customer is identified only by a unique e-mail address (BR-8); there are no passwords.
-- A Customer has one delivery address; all orders are cash on delivery.
-- Restaurants and menus are loaded at start-up from `data/restaurants.json`.
-- Amounts are in TL, with a flat delivery fee per restaurant.
-- One Customer uses the application at a time.
+#### Assumptions and constraints
+**Assumptions**: Customers are identified by a unique e-mail (BR-8), owners and couriers by id and PIN, with one user active at a time and all orders cash on delivery.
 
-**Constraints:**
-- Java 21, Maven 3.9+, Gson and JUnit; console interface only.
-- Layered architecture with packages `domain`, `application`, `infrastructure` and `ui`.
-- Changes are merged into `main` through reviewed pull requests; the submission is the annotated tag `iteration-1`.
+**Constraints**: Java 21 console application with Maven, Gson and JUnit, state persisted in SQLite, three tiers `ui → domain ← dal`, no ORM, and design committed before code (tags i2-design, iteration-2).
