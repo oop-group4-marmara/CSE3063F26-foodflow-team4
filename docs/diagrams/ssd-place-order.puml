@@ -18,19 +18,20 @@ else subtotal is below the minimum basket
     System --> Customer : refused: subtotal is below the minimum basket 
 else an item in the cart is unavailable
     System --> Customer : refused: remove the unavailable item first 
-
+else all conditions are met
+    System --> Customer : order number, status PLACED, order lines, subtotal,\ndelivery fee by distance, total, delivery address
 end
 
-System --> Customer : order number, status PLACED, order lines, subtotal,\ndelivery fee by distance, total, delivery address
 
 deactivate System
 
 opt Customer cancels the order
-    Customer -> System : cancelOrder(orderNumber)
     activate System
         System --> Customer : status CANCELLED 
     alt order is not PLACED
         System --> Customer : refused: only a PLACED order can be cancelled 
+    else order is PLACED
+        Customer -> System : cancelOrder(orderNumber)
     end
     deactivate System
 end
