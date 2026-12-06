@@ -1,0 +1,83 @@
+@startuml
+title Process Order - Accept Order
+
+actor "Restaurant Owner" as Owner
+boundary "ui : ConsoleUI" as ui
+control "orderService : OrderService" as orderService
+entity "order : Order" as order
+participant "orderRepository : IOrderRepository" as orderRepository
+control "assignmentService : CourierAssignmentService" as assignmentService
+database "Database" as db
+
+Owner -> ui: Select "List Placed Orders"
+
+alt No authenticated owner session
+    ui --> Owner: Please log in to view placed orders.
+else Owner is authenticated for restaurantId
+    ui -> orderService: getRestaurantOrders(restaurantId : String) : List<OrderDto>
+    orderService -> orderRepository: findByRestaurantId(restaurantId : String) : List<Order>
+    note over orderRepository
+        GRASP Pure Fabrication: the repository encapsulates SQL access.
+    end note
+    orderRepository -> db: SQL SELECT orders by restaurantId
+    db --> orderRepository: orderRows
+    orderRepository --> orderService: restaurantOrders : List<Order>
+    orderService --> ui: restaurantOrders : List<OrderDto>
+    ui -> ui: Filter orders with status PLACED
+
+    alt No PLACED orders
+        ui --> Owner: No placed orders found for this restaurant.
+    else PLACED orders are available
+        ui --> Owner: Display placed orders
+
+        loop While the owner continues and placed orders remain
+            Owner -> ui: Select an order and enter preparation time
+            ui -> orderService: acceptOrder(restaurantId : String, orderId : int,\npreparationMinutes : int, clock : Clock) : OrderDto
+            note right of orderService
+                GRASP Controller: OrderService coordinates acceptance
+                and delegates order rules, persistence, and assignment.
+            end note
+
+            alt preparationMinutes < 5 or preparationMinutes > 90 (BR-13)
+                orderService --> ui: IllegalArgumentException
+                ui --> Owner: Preparation time must be between 5 and 90 minutes.
+            else Preparation time is within range
+                orderService -> orderRepository: findById(orderId : int) : Optional<Order>
+                orderRepository -> db: SQL SELECT order by orderId
+                db --> orderRepository: orderRow (if found)
+                orderRepository --> orderService: selectedOrder : Optional<Order>
+
+                alt Order is missing, belongs to another restaurant, or is no longer PLACED (BR-14)
+                    orderService --> ui: IllegalStateException
+                    ui --> Owner: This order cannot be accepted.
+                else Order belongs to the restaurant and is PLACED
+                    orderService -> order: accept(preparationMinutes : int, acceptedAt : LocalDateTime)
+                    note right of order
+                        GRASP Information Expert: Order enforces the
+                        PLACED to ACCEPTED transition and records the
+                        preparation time and acceptedAt from the supplied clock.
+                    end note
+                    orderService -> orderRepository: updateAcceptance(order : Order) : void
+                    orderRepository -> db: SQL UPDATE status, preparationMinutes, and acceptedAt by orderId
+                    db --> orderRepository: Update completed
+                    orderRepository --> orderService: Acceptance saved
+
+                    orderService -> assignmentService: assignOrQueue(order : Order) : Optional<Courier>
+                    note right of assignmentService
+                        BR-15: Among online couriers without an active job,
+                        select the nearest to the restaurant's district.
+                        Break distance ties by lowest courier ID.
+                        Persist the order and courier assignment if found.
+                        Otherwise the unassigned ACCEPTED order waits.
+                    end note
+                    assignmentService --> orderService: assignedCourier : Optional<Courier>
+                    orderService --> ui: acceptedOrder : OrderDto
+                    ui -> ui: Remove accepted order from the placed orders list
+                    ui --> Owner: Order accepted. Display updated placed orders.
+                end
+            end
+        end
+    end
+end
+
+@enduml
