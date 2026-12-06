@@ -36,11 +36,11 @@ CourierAssignmentService:
 <hr>
 IOrderService:
 
-	-placeOrder(str customerId, java.time.Clock clock): OrderDto
+	-placeOrder(str customer_email, java.time.Clock clock): OrderDto
 	-acceptOrder(str restaurantId, int orderId, int preperationMinutes, java.time.Clock clock): OrderDto
 	-rejectOrder(str restaurantId, int orderId, str reason): void
 	-markOrderAsReady(str restaurantId, int ordedrId): void
-	-cancelOrder(str customerId, int orderId): void
+	-cancelOrder(str customer_email, int orderId): void
 	-getRestaurantOrders(str restaurantId): List<:OrderDto>
 IRestaurantService:
 
