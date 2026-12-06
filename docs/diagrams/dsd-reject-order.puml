@@ -1,0 +1,47 @@
+@startuml
+title Process Order - Reject or Mark as Ready
+
+actor "Restaurant Owner" as Owner
+boundary "ui : ConsoleUI" as ui
+control "orderService : OrderService" as orderService
+entity "order : Order" as order
+participant "orderRepository : IOrderRepository" as orderRepository
+database "Database" as db
+
+Owner -> ui: Select "List Placed Orders"
+
+alt No authenticated owner session
+    ui --> Owner: Please log in to view placed orders.
+else Owner is authenticated for restaurantId
+    ui -> orderService: getRestaurantOrders(restaurantId : String) : List<OrderDto>
+    orderService -> orderRepository: findByRestaurantId(restaurantId : String) : List<Order>
+    note over orderRepository
+        GRASP Pure Fabrication: the repository encapsulates SQL access.
+    end note
+    orderRepository -> db: SQL SELECT orders by restaurantId
+    db --> orderRepository: orderRows
+    orderRepository --> orderService: restaurantOrders : List<Order>
+    orderService --> ui: restaurantOrders : List<OrderDto>
+    ui -> ui: Filter orders with status PLACED
+
+    alt No PLACED orders
+        ui --> Owner: No placed orders found for this restaurant.
+    else PLACED orders are available
+        ui --> Owner: Display placed orders
+
+        loop While the owner continues and placed orders remain
+            Owner -> ui: Select an order to reject and enter a reason
+            ui -> orderService: rejectOrder(restaurantId : String, orderId : int, reason : String) : void
+            orderService -> order: reject(reason : String)
+            orderService -> orderRepository: updateRejection(order : Order)
+            orderRepository -> db: SQL UPDATE status to REJECTED and set rejectionReason by orderId
+            db --> orderRepository: Update saved
+            orderRepository --> orderService: Rejection saved
+            orderService --> ui: void
+            ui -> ui: Remove rejected order from placed orders list
+            ui --> Owner: Order rejected. Display updated placed orders.
+        end
+    end
+end
+
+@enduml
