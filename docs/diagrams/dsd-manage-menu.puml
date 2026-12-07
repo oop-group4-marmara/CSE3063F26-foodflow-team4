@@ -5,9 +5,12 @@ boundary OwnerMenu as ui
 participant "restaurantRepository : IRestaurantRepository" as repo
 entity Restaurant as restaurant
 entity MenuItem as menuItem
-database SQLite as db
+database Database as db
 
-note over repo: Implemented by SqliteRestaurantRepository
+note over repo
+    GRASP Pure Fabrication
+    RestaurantRepository encapsulates SQLite access.
+end note
 
 owner -> console: Opens manage menu
 console -> ui: Open owner menu
@@ -26,6 +29,10 @@ alt Owner is not authenticated
             ui --> owner: Display invalid credentials
         else Restaurant is found
             ui -> restaurant: authenticateOwner(pin: String)
+            note over restaurant
+                GRASP Information Expert
+                Restaurant has the owner PIN and verifies the supplied PIN.
+            end note
             restaurant --> ui: authenticated: boolean
             alt PIN is valid
                 ui --> owner: Display owner is authenticated
@@ -57,6 +64,10 @@ else Owner is logged in
                 owner -> ui: Enter menu item name, price, and category
                 ui -> restaurant: addMenuItem(name: String, category: String, price: double)
                 restaurant -> menuItem: <<create>> MenuItem
+                note over restaurant
+                    GRASP Creator
+                    Restaurant creates MenuItem because it contains the menu items.
+                end note
                 restaurant -> restaurant: Add item to menu
                 restaurant --> ui: menuItem: MenuItem
                 ui -> repo: save(restaurant)
@@ -69,6 +80,10 @@ else Owner is logged in
                 owner -> ui: Enter new price
                 ui -> restaurant: updateItemPrice(itemId: String, newPrice: double)
                 restaurant -> menuItem: updatePrice(newPrice: double)
+                note over menuItem
+                    GRASP Information Expert
+                    MenuItem owns and updates its price and availability.
+                end note
                 menuItem --> restaurant: void
                 restaurant --> ui: void
                 ui -> repo: save(restaurant)
