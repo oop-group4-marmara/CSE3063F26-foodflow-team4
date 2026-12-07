@@ -25,7 +25,7 @@ SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonRefer
 ---
 ---
 
-## Domain Models (`domain.models`)
+## Updated Domain Models (`domain.models`)
 
 ### Customer (owns Cart, PlaceOrder, CancelOrder)
 	- email: String
@@ -52,6 +52,16 @@ SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonRefer
 	+ acceptOrder(Order order, int preparationMinutes, List<Courier> allCouriers, Map<String, District> districts, Clock clock): Optional<Courier>
 	+ rejectOrder(Order order, String reason): void
 	+ markOrderAsReady(Order order): void
+
+### MenuItem (owns Item Price & Availability State)
+	- id: String
+	- name: String
+	- category: String
+	- price: double
+	- available: boolean
+	+ updatePrice(double newPrice): void
+	+ setAvailable(boolean available): void
+	+ isAvailable(): boolean
 
 ### Courier (owns Status, Pickup, Delivery & Auto-Dispatch Matching)
 	- id: String
