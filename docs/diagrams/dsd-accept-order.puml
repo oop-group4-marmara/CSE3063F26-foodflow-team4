@@ -2,27 +2,35 @@
 title Process Order - Accept Order
 
 actor "Restaurant Owner" as Owner
-boundary "ui : ConsoleUI" as ui
-control "orderService : OrderService" as orderService
-entity "order : Order" as order
-participant "orderRepository : IOrderRepository" as orderRepository
-control "assignmentService : CourierAssignmentService" as assignmentService
-database "Database" as db
+boundary ConsoleUI as console
+boundary OwnerMenu as ui
+entity Restaurant as restaurant
+entity Order as order
+participant "Courier (class)" as courierType
+entity "assignedCourier : Courier" as courier
+participant RestaurantRepository as restaurantRepo
+participant OrderRepository as orderRepo
+participant CourierRepository as courierRepo
+participant DistrictRepository as districtRepo
+database Database as db
 
-Owner -> ui: Select "List Placed Orders"
+Owner -> console: Select "List Placed Orders"
+console -> ui: Open placed orders
 
 alt No authenticated owner session
     ui --> Owner: Please log in to view placed orders.
 else Owner is authenticated for restaurantId
-    ui -> orderService: getRestaurantOrders(restaurantId : String) : List<OrderDto>
-    orderService -> orderRepository: findByRestaurantId(restaurantId : String) : List<Order>
-    note over orderRepository
-        GRASP Pure Fabrication: the repository encapsulates SQL access.
-    end note
-    orderRepository -> db: SQL SELECT orders by restaurantId
-    db --> orderRepository: orderRows
-    orderRepository --> orderService: restaurantOrders : List<Order>
-    orderService --> ui: restaurantOrders : List<OrderDto>
+    ui -> restaurantRepo: findById(restaurantId: String)
+    restaurantRepo --> ui: Optional<Restaurant>
+    break Restaurant is not found
+        ui --> Owner: Restaurant not found.
+    end
+
+    ui -> orderRepo: findByRestaurantId(restaurantId: String)
+    note over orderRepo: GRASP Pure Fabrication: the repository encapsulates SQL access.
+    orderRepo -> db: SELECT orders and order lines for restaurantId
+    db --> orderRepo: Order and order line rows
+    orderRepo --> ui: restaurantOrders: List<Order>
     ui -> ui: Filter orders with status PLACED
 
     alt No PLACED orders
@@ -32,48 +40,71 @@ else Owner is authenticated for restaurantId
 
         loop While the owner continues and placed orders remain
             Owner -> ui: Select an order and enter preparation time
-            ui -> orderService: acceptOrder(restaurantId : String, orderId : int,\npreparationMinutes : int, clock : Clock) : OrderDto
-            note right of orderService
-                GRASP Controller: OrderService coordinates acceptance
-                and delegates order rules, persistence, and assignment.
-            end note
+            ui -> orderRepo: findById(orderId: int)
+            orderRepo -> db: SELECT order and order lines for orderId
+            db --> orderRepo: Order and order line rows, if found
+            orderRepo --> ui: selectedOrder: Optional<Order>
 
-            alt preparationMinutes < 5 or preparationMinutes > 90 (BR-13)
-                orderService --> ui: IllegalArgumentException
-                ui --> Owner: Preparation time must be between 5 and 90 minutes.
-            else Preparation time is within range
-                orderService -> orderRepository: findById(orderId : int) : Optional<Order>
-                orderRepository -> db: SQL SELECT order by orderId
-                db --> orderRepository: orderRow (if found)
-                orderRepository --> orderService: selectedOrder : Optional<Order>
+            alt Order is missing
+                ui --> Owner: This order cannot be accepted.
+            else Order is found
+                ui -> courierRepo: findAll()
+                courierRepo -> db: SELECT couriers
+                db --> courierRepo: Courier rows
+                courierRepo --> ui: allCouriers: List<Courier>
+                ui -> districtRepo: findAllAsMap()
+                districtRepo --> ui: districts: Map<String, District>
 
-                alt Order is missing, belongs to another restaurant, or is no longer PLACED (BR-14)
-                    orderService --> ui: IllegalStateException
+                ui -> restaurant: acceptOrder(order, preparationMinutes,\nallCouriers, districts, clock)
+                alt Order belongs to another restaurant
+                    restaurant --> ui: IllegalStateException
                     ui --> Owner: This order cannot be accepted.
-                else Order belongs to the restaurant and is PLACED
-                    orderService -> order: accept(preparationMinutes : int, acceptedAt : LocalDateTime)
-                    note right of order
-                        GRASP Information Expert: Order enforces the
-                        PLACED to ACCEPTED transition and records the
-                        preparation time and acceptedAt from the supplied clock.
-                    end note
-                    orderService -> orderRepository: updateAcceptance(order : Order) : void
-                    orderRepository -> db: SQL UPDATE status, preparationMinutes, and acceptedAt by orderId
-                    db --> orderRepository: Update completed
-                    orderRepository --> orderService: Acceptance saved
+                else Order belongs to this restaurant
+                    restaurant -> order: accept(preparationMinutes: int, clock: Clock)
+                    alt Preparation time is outside 5-90 minutes (BR-13)
+                        order --> restaurant: IllegalArgumentException
+                        restaurant --> ui: IllegalArgumentException
+                        ui --> Owner: Preparation time must be between 5 and 90 minutes.
+                    else Order is no longer PLACED (BR-14)
+                        order --> restaurant: IllegalStateException
+                        restaurant --> ui: IllegalStateException
+                        ui --> Owner: This order cannot be accepted.
+                    else Order can be accepted
+                        order -> order: Set ACCEPTED, preparationMinutes,\nand acceptedAt from clock
+                        note over order: GRASP Information Expert: Order owns the status transition.
+                        order --> restaurant: void
 
-                    orderService -> assignmentService: assignOrQueue(order : Order) : Optional<Courier>
-                    note right of assignmentService
-                        BR-15: Among online couriers without an active job,
-                        select the nearest to the restaurant's district.
-                        Break distance ties by lowest courier ID.
-                        Persist the order and courier assignment if found.
-                        Otherwise the unassigned ACCEPTED order waits.
-                    end note
-                    assignmentService --> orderService: assignedCourier : Optional<Courier>
-                    orderService --> ui: acceptedOrder : OrderDto
-                    ui -> ui: Remove accepted order from the placed orders list
-                    ui --> Owner: Order accepted. Display updated placed orders.
+                        restaurant -> courierType: assignBestCourier(order, restaurantDistrict,\nallCouriers, districts)
+                        note over courierType
+                            BR-15: Among online couriers without an active job,
+                            select the shortest distance from courier to restaurant.
+                            Break distance ties by lowest courier ID.
+                        end note
+                        alt Eligible courier found
+                            courierType -> courier: assignTo(order)
+                            courier -> order: assignCourier(courierId: String)
+                            courier -> courier: Set activeOrderId
+                            courier --> courierType: void
+                            courierType --> restaurant: Optional.of(assignedCourier)
+                        else No eligible courier
+                            courierType --> restaurant: Optional.empty()
+                        end
+                        restaurant --> ui: assignedCourier: Optional<Courier>
+
+                        ui -> orderRepo: save(order)
+                        orderRepo -> db: UPDATE acceptance and courier ID in orders
+                        db --> orderRepo: Update completed
+                        orderRepo --> ui: void
+                        opt Courier assigned
+                            ui -> courierRepo: save(assignedCourier)
+                            courierRepo -> db: UPDATE active order ID in couriers
+                            db --> courierRepo: Update completed
+                            courierRepo --> ui: void
+                        end
+
+                        ui -> ui: Remove accepted order from the placed orders list
+                        ui --> Owner: Order accepted. Display updated placed orders.
+                    end
                 end
             end
         end
