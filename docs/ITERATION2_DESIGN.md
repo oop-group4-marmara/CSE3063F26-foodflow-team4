@@ -2,17 +2,12 @@
 
 ### edu.marmara.cse3063.foodflow.ui:
 
-`App` (composition root) and console menus (`ConsoleUI`, `CustomerMenu`, `OwnerMenu`, `CourierMenu`). Depends only on `domain` (`domain.models`, `domain.repositories`, `domain.dto`). Loads aggregates via `domain.repositories`, invokes domain methods on models, and saves changes back via `domain.repositories`.
+`App` (composition root) and console menus (`ConsoleUI`, `CustomerMenu`, `OwnerMenu`, `CourierMenu`). Depends only on `domain` (`domain.models`, `domain.repositories`). Loads aggregates via `domain.repositories`, invokes domain methods on models, and saves changes back via `domain.repositories`.
 <hr>
 
 ### edu.marmara.cse3063.foodflow.domain.models:
 
 Domain entities, value objects, and enums (`Customer`, `Cart`, `Restaurant`, `MenuItem`, `OpeningHours`, `Order`, `OrderLine`, `OrderStatus`, `Courier`, `District`). Encapsulate both state and all Iteration 2 business rules (BR-7, BR-10 to BR-17).
-<hr>
-
-### edu.marmara.cse3063.foodflow.domain.dto:
-
-Data transfer objects (`OrderDto`, `MenuItemDto`, `RestaurantDto`, `CartDto`, etc.).
 <hr>
 
 ### edu.marmara.cse3063.foodflow.domain.repositories:
@@ -23,7 +18,7 @@ Repository interfaces (`IOrderRepository`, `IRestaurantRepository`, `ICourierRep
 ### edu.marmara.cse3063.foodflow.dal:
 
 SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonReferenceDataLoader`. Implements `domain.repositories` and enforces startup integrity checks (BR-18).
-- **Deleted packages:** `application` and `domain.services` (all service logic migrated into `domain.models`), and `infrastructure` (replaced by `dal`).
+- **Deleted packages:** `application`, `domain.services`, `domain.dto` (all service logic migrated into `domain.models`; Mr. Yaman quoted: "There is a direct connection between `ui` and `domain.models`"), and `infrastructure` (replaced by `dal`).
 
 ---
 ---
@@ -92,7 +87,6 @@ SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonRefer
 	+ markDelivered(): void
 	+ cancel(): void
 	+ assignCourier(String courierId): void
-	+ toDto(): OrderDto
 
 ### District
 	- name: String
