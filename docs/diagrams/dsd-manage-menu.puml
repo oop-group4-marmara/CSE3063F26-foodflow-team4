@@ -1,0 +1,97 @@
+@startuml
+actor Owner as owner
+boundary ConsoleUI as console
+boundary OwnerMenu as ui
+participant "restaurantRepository : IRestaurantRepository" as repo
+entity Restaurant as restaurant
+entity MenuItem as menuItem
+database SQLite as db
+
+note over repo: Implemented by SqliteRestaurantRepository
+
+owner -> console: Opens manage menu
+console -> ui: Open owner menu
+
+alt Owner is not authenticated
+    ui --> owner: Please log in
+    loop Owner attempts login
+        owner -> ui: Enter restaurant ID and PIN
+        ui -> repo: findById(restaurantId: String)
+        opt Restaurant exists in reference data
+            repo -> db: SELECT menu_items by restaurant_id
+            db --> repo: Menu item rows
+        end
+        repo --> ui: Optional<Restaurant>
+        alt Restaurant is not found
+            ui --> owner: Display invalid credentials
+        else Restaurant is found
+            ui -> restaurant: authenticateOwner(pin: String)
+            restaurant --> ui: authenticated: boolean
+            alt PIN is valid
+                ui --> owner: Display owner is authenticated
+            else PIN is invalid
+                ui --> owner: Display invalid credentials
+            end
+        end
+    end
+else Owner is logged in
+    ui -> repo: findById(restaurantId: String)
+    opt Restaurant exists in reference data
+        repo -> db: SELECT menu_items by restaurant_id
+        db --> repo: Menu item rows
+    end
+    repo --> ui: Optional<Restaurant>
+    alt Restaurant is not found
+        ui --> owner: Display restaurant not found
+    else Restaurant is found
+        loop As long as owner wants
+            ui -> restaurant: getMenuItems()
+            restaurant --> ui: menuItems: List<MenuItem>
+            alt Menu is empty
+                ui --> owner: Display menu is empty
+            else Menu is not empty
+                ui --> owner: Display menu
+            end
+
+            alt Add menu item
+                owner -> ui: Enter menu item name, price, and category
+                ui -> restaurant: addMenuItem(name: String, category: String, price: double)
+                restaurant -> menuItem: <<create>> MenuItem
+                restaurant -> restaurant: Add item to menu
+                restaurant --> ui: menuItem: MenuItem
+                ui -> repo: save(restaurant)
+                repo -> db: INSERT menu item into menu_items
+                db --> repo: Insert saved
+                repo --> ui: void
+                ui -> ui: Update menu
+                ui --> owner: Display newly added menu item
+            else Update item price (Menu is not empty)
+                owner -> ui: Enter new price
+                ui -> restaurant: updateItemPrice(itemId: String, newPrice: double)
+                restaurant -> menuItem: updatePrice(newPrice: double)
+                menuItem --> restaurant: void
+                restaurant --> ui: void
+                ui -> repo: save(restaurant)
+                repo -> db: UPDATE price in menu_items
+                db --> repo: Update saved
+                repo --> ui: void
+                ui -> ui: Update menu
+                ui --> owner: Display updated menu
+            else Set item availability (Menu is not empty)
+                owner -> ui: Enter new availability
+                ui -> restaurant: setItemAvailability(itemId: String, available: boolean)
+                restaurant -> menuItem: setAvailable(available: boolean)
+                menuItem --> restaurant: void
+                restaurant --> ui: void
+                ui -> repo: save(restaurant)
+                repo -> db: UPDATE available in menu_items
+                db --> repo: Update saved
+                repo --> ui: void
+                ui -> ui: Update menu
+                ui --> owner: Display updated menu
+            end
+        end
+    end
+end
+
+@enduml
