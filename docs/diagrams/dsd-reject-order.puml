@@ -1,27 +1,32 @@
 @startuml
-title Process Order - Reject or Mark as Ready
+title Process Order - Reject Order
 
 actor "Restaurant Owner" as Owner
-boundary "ui : ConsoleUI" as ui
-control "orderService : OrderService" as orderService
-entity "order : Order" as order
-participant "orderRepository : IOrderRepository" as orderRepository
-database "Database" as db
+boundary ConsoleUI as console
+boundary OwnerMenu as ui
+entity Restaurant as restaurant
+entity Order as order
+participant RestaurantRepository as restaurantRepo
+participant OrderRepository as orderRepo
+database Database as db
 
-Owner -> ui: Select "List Placed Orders"
+Owner -> console: Select "List Placed Orders"
+console -> ui: Open placed orders
 
 alt No authenticated owner session
     ui --> Owner: Please log in to view placed orders.
 else Owner is authenticated for restaurantId
-    ui -> orderService: getRestaurantOrders(restaurantId : String) : List<OrderDto>
-    orderService -> orderRepository: findByRestaurantId(restaurantId : String) : List<Order>
-    note over orderRepository
-        GRASP Pure Fabrication: the repository encapsulates SQL access.
-    end note
-    orderRepository -> db: SQL SELECT orders by restaurantId
-    db --> orderRepository: orderRows
-    orderRepository --> orderService: restaurantOrders : List<Order>
-    orderService --> ui: restaurantOrders : List<OrderDto>
+    ui -> restaurantRepo: findById(restaurantId: String)
+    restaurantRepo --> ui: Optional<Restaurant>
+    break Restaurant is not found
+        ui --> Owner: Restaurant not found.
+    end
+
+    ui -> orderRepo: findByRestaurantId(restaurantId: String)
+    note over orderRepo: GRASP Pure Fabrication: the repository encapsulates SQL access.
+    orderRepo -> db: SELECT orders and order lines for restaurantId
+    db --> orderRepo: Order and order line rows
+    orderRepo --> ui: restaurantOrders: List<Order>
     ui -> ui: Filter orders with status PLACED
 
     alt No PLACED orders
@@ -31,15 +36,44 @@ else Owner is authenticated for restaurantId
 
         loop While the owner continues and placed orders remain
             Owner -> ui: Select an order to reject and enter a reason
-            ui -> orderService: rejectOrder(restaurantId : String, orderId : int, reason : String) : void
-            orderService -> order: reject(reason : String)
-            orderService -> orderRepository: updateRejection(order : Order)
-            orderRepository -> db: SQL UPDATE status to REJECTED and set rejectionReason by orderId
-            db --> orderRepository: Update saved
-            orderRepository --> orderService: Rejection saved
-            orderService --> ui: void
-            ui -> ui: Remove rejected order from placed orders list
-            ui --> Owner: Order rejected. Display updated placed orders.
+            ui -> orderRepo: findById(orderId: int)
+            orderRepo -> db: SELECT order and order lines for orderId
+            db --> orderRepo: Order and order line rows, if found
+            orderRepo --> ui: selectedOrder: Optional<Order>
+
+            alt Order is missing
+                ui --> Owner: This order cannot be rejected.
+            else Order is found
+                ui -> restaurant: rejectOrder(order: Order, reason: String)
+                alt Order belongs to another restaurant
+                    restaurant --> ui: IllegalStateException
+                    ui --> Owner: This order cannot be rejected.
+                else Order belongs to this restaurant
+                    restaurant -> order: reject(reason: String)
+                    alt Rejection reason is blank (BR-13)
+                        order --> restaurant: IllegalArgumentException
+                        restaurant --> ui: IllegalArgumentException
+                        ui --> Owner: Enter a reason for rejecting the order.
+                    else Order is no longer PLACED (BR-14)
+                        order --> restaurant: IllegalStateException
+                        restaurant --> ui: IllegalStateException
+                        ui --> Owner: This order cannot be rejected.
+                    else Order can be rejected
+                        order -> order: Set status to REJECTED and record rejectionReason
+                        note over order: GRASP Information Expert: Order owns the status transition.
+                        order --> restaurant: void
+                        restaurant --> ui: void
+
+                        ui -> orderRepo: save(order)
+                        orderRepo -> db: UPDATE status and rejection reason in orders
+                        db --> orderRepo: Update completed
+                        orderRepo --> ui: void
+
+                        ui -> ui: Remove rejected order from the placed orders list
+                        ui --> Owner: Order rejected. Display updated placed orders.
+                    end
+                end
+            end
         end
     end
 end
