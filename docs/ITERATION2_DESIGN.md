@@ -1,82 +1,143 @@
-# Updated Domain Models
+## 3-Tier Package Structure (`ui -> domain <- dal`)
+
+### edu.marmara.cse3063.foodflow.ui:
+
+`App` (composition root) and console menus (`ConsoleUI`, `CustomerMenu`, `OwnerMenu`, `CourierMenu`). Depends only on `domain` (`domain.models`, `domain.repositories`). Loads aggregates via `domain.repositories`, invokes domain methods on models, and saves changes back via `domain.repositories`.
 <hr>
-Courier:
 
-	-id: str
-	-name: str
-	-district: str
-	-pin: str
-	-online: bool
-	-activeOrderId: Optional<:Integer>
-District:
+### edu.marmara.cse3063.foodflow.domain.models:
 
-	-name: str
-	-distanes: Map<str:double>
-	-sameDistrictKm: double
-OpeningHours:
-
-	-schedule: Map<DayOfWeek, (openingTime, closingTime)>
-	//don't mix this up, it is a map of day of weeks mapped to the range of open times
-	-isOpen(java.time.Clock clock): bool
-Order:
-
-	-status: OrderStatus
-	-courierId: str
-	-deliveryFee: double
-	-preperationMinutes: int
-	-acceptedAt: java.time.LocalDateTime
-	-placedAt: java.time.LocalDateTime
-	-rejectionReason: str
-CourierAssignmentService:
-
-	-assignOrQueue(Order ordedr): Optional<:Courier>
-	-assignWaitingOrderTo(Courier courier): Optional<:Order>
-
-# Updated Services
+Domain entities, value objects, and enums (`Customer`, `Cart`, `Restaurant`, `MenuItem`, `OpeningHours`, `Order`, `OrderLine`, `OrderStatus`, `Courier`, `District`). Encapsulate both state and all Iteration 2 business rules (BR-7, BR-10 to BR-17).
 <hr>
-IOrderService:
 
-	-placeOrder(str customer_email, java.time.Clock clock): OrderDto
-	-acceptOrder(str restaurantId, int orderId, int preperationMinutes, java.time.Clock clock): OrderDto
-	-rejectOrder(str restaurantId, int orderId, str reason): void
-	-markOrderAsReady(str restaurantId, int ordedrId): void
-	-cancelOrder(str customer_email, int orderId): void
-	-getRestaurantOrders(str restaurantId): List<:OrderDto>
-IRestaurantService:
+### edu.marmara.cse3063.foodflow.domain.repositories:
 
-	-addMenuItem(str restaurantId, str name, str category, double price): MenuItemDto
-	-updateItemPrice(str restaurantId, str itemId, double newPrice): void
-	-setItemAvailabiliry(str restaurantId, str itemId, bool available): void
-	-authenticateOwner(str restaurantId, str pin): bool
-	-listRestaurants(java.time.Clock clock): List<:RestaurantDto>
-ICourierService:
-
-	-setOnlineStatus(str courierId, bool online): void
-	-pickUpOrder(str courierId, int orderId): void
-	-deliverOrder(str courierId, int orderId): void
-	-authenticateCourier(str courierId, str pin): bool
-	-getActiveJob(str courierId): Optional<:OrderDto>
-
-
-# Repositories
+Repository interfaces (`IOrderRepository`, `IRestaurantRepository`, `ICourierRepository`, `ICustomerRepository`, `IDistrictRepository`).
 <hr>
-ICourierRepository:
 
-	-findbyId(str id): Optional<:Courier>
-	-findall(): List<:Courier>
-	-save(Courirer c): void
-IDistrictRepository:
+### edu.marmara.cse3063.foodflow.dal:
 
-	-getDistanceKm(str fromDistrict, str toDistrict): double
-IOrderRepository:
+SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonReferenceDataLoader`. Implements `domain.repositories` and enforces startup integrity checks (BR-18).
+- **Deleted packages:** `application`, `domain.services`, `domain.dto` (all service logic migrated into `domain.models`; Mr. Yaman quoted: "There is a direct connection between `ui` and `domain.models`"), and `infrastructure` (replaced by `dal`).
 
-	-findByRestaurantId(str): List<:Order>
-	-findWaitingOrders(): List<:Order>
-IRestuarantRepository:
+---
+---
+---
+---
 
-	-save(Restaurant r): void
+## Updated Domain Models (`domain.models`)
 
-May-Help-Reading:
+### Customer (owns Cart, PlaceOrder, CancelOrder)
+	- email: String
+	- name: String
+	- district: String
+	- cart: Cart
+	+ addItemToCart(Restaurant restaurant, String itemId, int quantity, Clock clock): void
+	+ placeOrder(Restaurant restaurant, District restaurantDistrict, Clock clock): Order
+	+ cancelOrder(Order order): void
 
-https://www.c-sharpcorner.com/blogs/solid-principles-srp-ocp-lsp-isp-dip-in-software-design
-https://ebrary.net/73441/computer_science/design_class_diagram
+### Restaurant (owns Menu Management & Owner Order Processing)
+	- id: String
+	- name: String
+	- district: String
+	- ownerPin: String
+	- minBasketAmount: double
+	- openingHours: OpeningHours
+	- menu: List<MenuItem>
+	+ authenticateOwner(String pin): boolean
+	+ isOpen(Clock clock): boolean
+	+ addMenuItem(String name, String category, double price): MenuItem
+	+ updateItemPrice(String itemId, double newPrice): void
+	+ setItemAvailability(String itemId, boolean available): void
+	+ acceptOrder(Order order, int preparationMinutes, List<Courier> allCouriers, Map<String, District> districts, Clock clock): Optional<Courier>
+	+ rejectOrder(Order order, String reason): void
+	+ markOrderAsReady(Order order): void
+
+### MenuItem (owns Item Price & Availability State)
+	- id: String
+	- name: String
+	- category: String
+	- price: double
+	- available: boolean
+	+ updatePrice(double newPrice): void
+	+ setAvailable(boolean available): void
+	+ isAvailable(): boolean
+
+### Courier (owns Status, Pickup, Delivery & Auto-Dispatch Matching)
+	- id: String
+	- name: String
+	- district: String
+	- pin: String
+	- online: boolean
+	- activeOrderId: Optional<Integer>
+	+ authenticate(String pin): boolean
+	+ setOnlineStatus(boolean online, List<Order> waitingOrders): Optional<Order>
+	+ pickUpOrder(Order order): void
+	+ deliverOrder(Order order, List<Order> waitingOrders): Optional<Order>
+	+ assignTo(Order order): void
+	+ static assignBestCourier(Order order, String restaurantDistrict, List<Courier> allCouriers, Map<String, District> districts): Optional<Courier>
+
+### Order (owns State Machine, Price Snapshot & Fee Calculation)
+	- id: int
+	- customerEmail: String
+	- restaurantId: String
+	- deliveryDistrict: String
+	- lines: List<OrderLine>
+	- status: OrderStatus
+	- courierId: String
+	- deliveryFee: double
+	- preparationMinutes: int
+	- placedAt: LocalDateTime
+	- acceptedAt: LocalDateTime
+	- rejectionReason: String
+	+ accept(int preparationMinutes, Clock clock): void
+	+ reject(String reason): void
+	+ markReady(): void
+	+ markPickedUp(String courierId): void
+	+ markDelivered(): void
+	+ cancel(): void
+	+ assignCourier(String courierId): void
+
+### District
+	- name: String
+	- distances: Map<String, Double>
+	- sameDistrictKm: double
+	+ getDistanceTo(String targetDistrict): double
+	+ calculateDeliveryFeeTo(String targetDistrict): double
+
+### OpeningHours
+	- schedule: Map<DayOfWeek, TimeRange> // DayOfWeek mapped to (openingTime, closingTime)
+	+ isOpen(Clock clock): boolean
+
+---
+---
+---
+---
+
+## Repository Interfaces (`domain.repositories`)
+
+### ICourierRepository
+	+ findById(String id): Optional<Courier>
+	+ findAll(): List<Courier>
+	+ save(Courier c): void
+
+### IDistrictRepository
+	+ findByName(String name): Optional<District>
+	+ findAllAsMap(): Map<String, District>
+	+ getDistanceKm(String fromDistrict, String toDistrict): double
+
+### IOrderRepository
+	+ findById(int orderId): Optional<Order>
+	+ findByRestaurantId(String restaurantId): List<Order>
+	+ findByCustomerEmail(String email): List<Order>
+	+ findWaitingOrders(): List<Order>
+	+ save(Order o): void
+
+### IRestaurantRepository
+	+ findById(String id): Optional<Restaurant>
+	+ findAll(): List<Restaurant>
+	+ save(Restaurant r): void
+
+### ICustomerRepository
+	+ findByEmail(String email): Optional<Customer>
+	+ save(Customer c): void
