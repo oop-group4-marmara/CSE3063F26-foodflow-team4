@@ -1,0 +1,97 @@
+@startuml
+actor Owner as owner
+participant ConsoleUI as ui
+participant RestaurantService as service
+participant MenuItem as menuItem
+participant Restaurant as restaurant
+participant RestaurantRepository as repo
+database Database as db
+
+owner -> ui: Opens manage menu
+alt Owner is not authenticated
+    ui --> owner: Please log in
+    loop
+        owner -> ui: State restaurant id and pin
+        ui -> service: authenticateOwner(restaurantId, pin)
+        service -> repo: getRestaurantById(id)
+        repo -> db: Select SQL query
+        db --> repo: restaurant: Restaurant
+        repo --> service: restaurant: Restaurant
+        alt Restaurant is not found
+            service -> ui: InvalidArgumentException
+            ui -> owner: Display invalid creditabilities
+        else Restaurant is found
+            service -> ui: isAuthenticated: bool
+            ui --> owner: Display owner is authenticated
+        end
+    end
+else owner is logged in
+    loop As long as owner wants
+        ui -> service: getRestaurantMenu(restaurantId: int)
+        service -> repo: findByRestaurantId(restaurantId: int)
+        repo -> db: Select SQL query
+        db --> repo: List<MenuItem>
+        repo --> service: menuItems: List<MenuItem>
+        alt Menu is empty
+            service --> ui: InvalidArgumentException
+            ui --> owner: Display menu is empty
+
+        else Menu is not empty
+            service -> ui: menuItems: List<MenuItemDto>
+            ui --> owner: Display menu
+        end
+        alt Add Menu Item
+            owner -> ui: States Menu Item name, Price and Category
+            ui -> service: addMenuItem(restaurantId, name, category, price)
+            service -> repo: findRestaurantById(restaurantId)
+            repo -> db: Select SQL query
+            db -> repo: restaurant: Restaurant
+            repo -> service: restaurant: Restaurant
+            service -> menuItem: <<create>> MenuItem
+            service -> restaurant: addItem(menuItem)
+            service -> repo: save(restaurant)
+            repo -> db: Insert SQL query
+            db --> repo: Menu item saved
+            repo -> db: Select SQL query
+            db --> repo: menuItem: MenuItem
+            repo -> service: menuItem: MenuItem
+            service -> ui: menuItem: MenuItemDto
+            ui -> ui: Update menu
+            ui --> owner: Display newly added menu item
+        else Update item price (Menu is not empty)
+            owner -> ui: States new price
+            ui -> service: updateItemPrice(restaurantId, menuItemId, newPrice)
+            service -> repo: findRestaurantById(restaurantId)
+            repo -> db: SQL Select query
+            db -> repo: restaurant: Restaurant
+            repo -> service: restaurant: Restaurant
+            service -> menuItem: update(price)
+            service -> restaurant: updateMenuItem(item: MenuItem)
+            service -> repo: save(restaurant: Restaurant)
+            repo -> db: Update SQL query
+            db --> repo: Update saved
+            repo --> service
+            service --> ui
+            ui -> ui: Update menu
+            ui --> owner: Display updated menu
+        else Set item availability (Menu is not empty)
+            owner -> ui: State new availability
+            ui -> service: setItemAvailability(restaurantId, itemId, available)
+            service -> repo: findRestaurantById(restaurantId)
+            repo -> db: Select SQL query
+            db -> repo: restaurant: Restaurant
+            repo -> service: restaurant: Restaurant
+            service -> menuItem: updateAvailability(availability)
+            service -> restaurant: updateMenuItem(item: MenuItem)
+            service -> repo: save(restaurant)
+            repo -> db: Update SQL query
+            db --> repo: Restaurant saved
+            repo --> service
+            service --> ui
+            ui -> ui: Update menu
+            ui -> owner: Display updated Menu
+        end
+    end
+end
+
+@enduml
