@@ -6,11 +6,19 @@ hide footbox
 autonumber
 
 actor Customer
+participant ":ConsoleUI" as CUI <<ui>>
 participant ":CustomerMenu" as UI <<ui>>
 participant ":ICustomerRepository" as CR
 participant ":IOrderRepository" as OR
 participant "c:Customer" as Cu
 participant "o:Order" as O
+
+note over Customer, UI
+  The Customer is registered and signed in
+  with their e-mail address (UC1).
+end note
+
+CUI -> UI : show(customer)
 
 Customer -> UI : cancel <orderId>
 activate UI
