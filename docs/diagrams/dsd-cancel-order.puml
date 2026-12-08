@@ -1,77 +1,51 @@
-@startuml dsd-cancel-order
+@startuml
+title Place Order - Cancel Order
 
-title FoodFlow - DSD: cancelOrder (Iteration 2)
+actor Customer as customer
+boundary ConsoleUI as console
+boundary CustomerMenu as ui
+entity "customer : Customer" as cust
+entity "order : Order" as order
+participant "orderRepository : IOrderRepository" as orderRepo
+database "SQLite" as db
 
-hide footbox
-autonumber
-
-actor Customer
-participant ":ConsoleUI" as CUI <<ui>>
-participant ":CustomerMenu" as UI <<ui>>
-participant ":ICustomerRepository" as CR
-participant ":IOrderRepository" as OR
-participant "c:Customer" as Cu
-participant "o:Order" as O
-
-note over Customer, UI
-  The Customer is registered and signed in
-  with their e-mail address (UC1).
+note over customer, cust
+    Precondition: The customer is registered and signed in (UC1).
+    CustomerMenu holds the signed-in customer, loaded with Customer.findByEmail(email).
 end note
+customer -> console: Open customer menu
+console -> ui: Open customer menu
 
-CUI -> UI : show(customer)
+customer -> ui: Select an order to cancel
+ui -> cust: cancelOrder(int orderId): void
+cust -> orderRepo: findById(orderId)
+orderRepo -> db: Read order and order lines by ID
+db --> orderRepo: Order data, if found
+orderRepo --> cust: Optional<Order>
 
-Customer -> UI : cancel <orderId>
-activate UI
-
-UI -> CR : findByEmail(customerEmail)
-activate CR
-CR --> UI : Optional<Customer> c
-deactivate CR
-
-UI -> OR : findById(orderId)
-activate OR
-OR --> UI : Optional<Order> o
-deactivate OR
-
-alt order not found
-    UI --> Customer : refused: no such order
-else order found
-    UI -> Cu : cancelOrder(o)
-    activate Cu
-
-    alt o.customerEmail != c.email
-        Cu --> UI : throw IllegalArgumentException("Order not found")
-        UI --> Customer : refused: no such order
-    else order belongs to c
-
-        == BR-13: only a PLACED order can be cancelled ==
-        Cu -> O : cancel()
-        activate O
-        note right of O
-          Order owns its state machine,
-          the transitions of BR-14 live here.
-        end note
-        alt status is not PLACED
-            O --> Cu : throw IllegalStateException("Only a PLACED order can be cancelled")
-        else status is PLACED
-            note right of O : status = CANCELLED
-            O --> Cu
-        end
-        deactivate O
-        Cu --> UI
-        deactivate Cu
-
-        alt cancel() threw
-            UI --> Customer : refused: only a PLACED order can be cancelled
-        else order is CANCELLED
-            UI -> OR : save(o)
-            activate OR
-            deactivate OR
-            UI --> Customer : order <orderId> is CANCELLED
-        end
+alt Order is missing, or belongs to another customer
+    cust --> ui: IllegalArgumentException
+    ui --> customer: Order not found.
+else Order belongs to this customer
+    cust -> order: cancel()
+    note right of order
+        Order owns its state machine,
+        the transitions of BR-14 live here.
+    end note
+    alt Order is not PLACED (BR-13)
+        order --> cust: IllegalStateException
+        cust --> ui: IllegalStateException
+        ui --> customer: Only a PLACED order can be cancelled.
+    else Order is PLACED
+        note right of order: Set status to CANCELLED.
+        order --> cust: void
+        cust -> orderRepo: save(order)
+        orderRepo -> db: Update the order's status
+        db --> orderRepo: Update completed
+        orderRepo --> cust: void
+        cust --> ui: void
+        ui --> customer: Order cancelled.
     end
 end
-
-deactivate UI
 
 @enduml
