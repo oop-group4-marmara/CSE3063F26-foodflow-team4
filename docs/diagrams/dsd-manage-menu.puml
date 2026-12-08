@@ -4,36 +4,31 @@ title Manage Menu
 actor Owner as owner
 boundary ConsoleUI as console
 boundary OwnerMenu as ui
-participant "Restaurant" as restaurantClass
 entity "restaurant : Restaurant" as restaurant
 entity "menuItem : MenuItem" as menuItem
 participant "restaurantRepository : IRestaurantRepository" as repo
 database "SQLite" as db
 
+note over ui, restaurant
+    Precondition: OwnerMenu has the available restaurant instances indexed by ID.
+    Each restaurant has its repository dependency.
+end note
 owner -> console: Open menu management
 console -> ui: Open owner menu
 
 loop While owner has no authenticated restaurant and wants to log in
     owner -> ui: Enter restaurant ID and PIN
-    ui -> restaurantClass: static authenticateOwner(String restaurantId, String pin): Optional<Restaurant>
-    restaurantClass -> repo: findById(restaurantId)
-    opt Restaurant exists in reference data
-        repo -> db: Find restaurant with restaurantId to confirm
-        db --> repo
-    end
-    repo --> restaurantClass
-    alt Restaurant is found
-        note right of restaurantClass: Compare the supplied PIN with the loaded restaurant's owner PIN.
+    alt No restaurant matches the entered ID
+        ui --> owner: Invalid credentials
+    else Restaurant matches the entered ID
+        ui -> restaurant: authenticateOwner(String pin): boolean
+        restaurant --> ui: authenticated: boolean
         alt PIN matches
-            restaurantClass --> ui
+            note right of ui: Keep this restaurant in the owner's session.
             ui --> owner: Login successful
         else PIN is invalid
-            restaurantClass --> ui: Empty Optional
             ui --> owner: Invalid credentials
         end
-    else Restaurant is not found
-        restaurantClass --> ui: Empty Optional
-        ui --> owner: Invalid credentials
     end
 end
 
@@ -49,36 +44,57 @@ loop While owner has an authenticated restaurant and wants to manage its menu
     alt Add menu item
         owner -> ui: Enter item name, category, and price
         ui -> restaurant: addMenuItem(name, category, price)
-        restaurant -> menuItem: <<create>> MenuItem
-        note right of restaurant: Add the new item to this restaurant's menu.
-        restaurant -> repo: save(this)
-        repo -> db: INSERT menu item into menu_items
-        db --> repo: Insert saved
-        repo --> restaurant: void
-        restaurant --> ui: menuItem: MenuItem
-        ui --> owner: Display newly added menu item
+        alt Price is zero or negative
+            restaurant --> ui: IllegalArgumentException
+            ui --> owner: Enter a price greater than zero.
+        else Price is positive
+            restaurant -> menuItem: <<create>> MenuItem
+            note right of restaurant: Add the new item to this restaurant's menu.
+            restaurant -> repo: save(this)
+            repo -> db: INSERT menu item into menu_items
+            db --> repo: rowsAffected: int
+            repo --> restaurant: void
+            restaurant --> ui: menuItem: MenuItem
+            ui --> owner: Display newly added menu item
+        end
     else Update item price (menu has items)
         owner -> ui: Select item and enter new price
         ui -> restaurant: updateItemPrice(itemId, newPrice)
-        restaurant -> menuItem: updatePrice(newPrice)
-        menuItem --> restaurant: void
-        restaurant -> repo: save(this)
-        repo -> db: UPDATE price in menu_items
-        db --> repo: Update saved
-        repo --> restaurant: void
-        restaurant --> ui: void
-        ui --> owner: Confirm price change
+        alt Item ID is not in this restaurant's menu
+            restaurant --> ui: IllegalArgumentException
+            ui --> owner: Menu item not found.
+        else Item exists
+            restaurant -> menuItem: updatePrice(newPrice)
+            alt New price is zero or negative
+                menuItem --> restaurant: IllegalArgumentException
+                restaurant --> ui: IllegalArgumentException
+                ui --> owner: Enter a price greater than zero.
+            else New price is positive
+                menuItem --> restaurant: void
+                restaurant -> repo: save(this)
+                repo -> db: UPDATE price in menu_items
+                db --> repo: rowsAffected: int
+                repo --> restaurant: void
+                restaurant --> ui: void
+                ui --> owner: Confirm price change
+            end
+        end
     else Set item availability (menu has items)
         owner -> ui: Select item and enter new availability
         ui -> restaurant: setItemAvailability(itemId, available)
-        restaurant -> menuItem: setAvailable(available)
-        menuItem --> restaurant: void
-        restaurant -> repo: save(this)
-        repo -> db: UPDATE available in menu_items
-        db --> repo: Update saved
-        repo --> restaurant: void
-        restaurant --> ui: void
-        ui --> owner: Confirm availability change
+        alt Item ID is not in this restaurant's menu
+            restaurant --> ui: IllegalArgumentException
+            ui --> owner: Menu item not found.
+        else Item exists
+            restaurant -> menuItem: setAvailable(available)
+            menuItem --> restaurant: void
+            restaurant -> repo: save(this)
+            repo -> db: UPDATE available in menu_items
+            db --> repo: rowsAffected: int
+            repo --> restaurant: void
+            restaurant --> ui: void
+            ui --> owner: Confirm availability change
+        end
     end
 end
 
