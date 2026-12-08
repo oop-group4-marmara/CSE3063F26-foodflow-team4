@@ -1,0 +1,38 @@
+@startuml ssd-deliver-order
+
+title FoodFlow - SSD: Deliver Order (Iteration 2)
+
+hide footbox
+
+actor Courier
+participant ":System" as System
+
+Courier -> System : pickUpOrder(orderNumber : int)
+activate System
+alt Courier has no job
+    System --> Courier : refused: no job to pick up
+else order is assigned to another courier
+    System --> Courier : refused: only the assigned courier can pick up the order
+else order is not READY
+    System --> Courier : refused: pick-up requires READY
+else order is picked up
+    System --> Courier : status PICKED_UP, delivery address
+end
+deactivate System
+
+Courier -> System : deliverOrder(orderNumber : int)
+activate System
+alt order is assigned to another courier
+    System --> Courier : refused: only the assigned courier can deliver the order
+else order is not PICKED_UP
+    System --> Courier : refused: only a picked-up order can be delivered
+else order is delivered
+    alt an order is waiting
+        System --> Courier : status DELIVERED, new district, next assigned order
+    else no order is waiting
+        System --> Courier : status DELIVERED, new district, no job
+    end
+end
+deactivate System
+
+@enduml
