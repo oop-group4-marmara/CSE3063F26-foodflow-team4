@@ -1,0 +1,195 @@
+@startuml
+title Persistence - Startup Load (BR-18)
+
+actor User as user
+participant "app : App" as app
+participant "loader : JsonReferenceDataLoader" as loader
+participant "database : DatabaseManager" as dbm
+participant "restaurantRepository : SqliteRestaurantRepository" as restaurantRepo
+participant "customerRepository : SqliteCustomerRepository" as customerRepo
+participant "orderRepository : SqliteOrderRepository" as orderRepo
+entity "Customer (class)" as customerType
+database "SQLite" as db
+
+user -> app: Start FoodFlow
+
+app -> loader: loadRestaurants(), loadDistricts(), loadCouriers()
+alt A reference JSON file is missing or malformed (R-6)
+    loader --> app: IOException
+    app --> user: Could not load reference data. FoodFlow did not start.
+else Reference data loaded
+    loader --> app: restaurants, districts, couriers
+
+    app -> dbm: exists()
+    dbm --> app: exists: boolean
+
+    alt First run: no state database yet
+        group Create the schema and seed initial data in one transaction
+            app -> dbm: initializeSchema()
+            dbm -> db: Run schema.sql (PRAGMA foreign_keys = ON)
+            db --> dbm: Tables created
+            app -> dbm: seedReferenceData(restaurants, couriers)
+            dbm -> db: INSERT initial menu_items and couriers
+            db --> dbm: Rows inserted
+            dbm -> db: COMMIT
+        end
+    else Later run: state database exists
+        app -> dbm: checkIntegrity()
+        dbm -> db: PRAGMA integrity_check, PRAGMA foreign_key_check,\ncheck that every table in schema.sql exists
+        db --> dbm: Check results
+        alt Database is damaged or its schema does not match (BR-18)
+            dbm --> app: IllegalStateException
+            app --> user: The state database is damaged. FoodFlow did not start.
+        else Database is valid
+            dbm --> app: void
+        end
+    end
+
+    opt Database is ready
+        note over app, orderRepo
+            Load the saved state row by row. A row that a domain constructor
+            rejects means damaged state: startup stops and nothing is half loaded.
+        end note
+
+        app -> restaurantRepo: loadMenuItems()
+        restaurantRepo -> db: SELECT * FROM menu_items
+        db --> restaurantRepo: ResultSet
+        loop While resultSet.next()
+            restaurantRepo -> restaurantRepo: mapRow(resultSet): MenuItem
+            note right of restaurantRepo
+                getString("id"), getString("name"),
+                getString("category"), getDouble("price"),
+                getInt("available") == 1;
+                add the item to the menu of restaurant_id
+            end note
+        end
+        restaurantRepo --> app: void
+
+        app -> customerRepo: loadAll()
+        customerRepo -> db: SELECT * FROM customers
+        db --> customerRepo: ResultSet
+        loop While resultSet.next()
+            customerRepo -> customerRepo: mapRow(resultSet): Customer
+            note right of customerRepo
+                getString("email"), getString("name"),
+                Address(getString("street"), getString("district"))
+            end note
+        end
+        customerRepo --> app: customers: List<Customer>
+
+        app -> orderRepo: loadAll()
+        orderRepo -> db: SELECT * FROM orders ORDER BY order_number
+        db --> orderRepo: ResultSet
+        loop While resultSet.next()
+            orderRepo -> orderRepo: mapRow(resultSet, connection): Order
+            note right of orderRepo
+                getInt("order_number"), getString("customer_email"),
+                getString("restaurant_id"), getString("status"),
+                getString("courier_id"), getDouble("delivery_fee"),
+                getString("placed_at"), getString("accepted_at"), ...
+            end note
+            orderRepo -> orderRepo: loadLines(orderId, connection): List<OrderLine>
+            orderRepo -> db: SELECT * FROM order_lines\nWHERE order_number = ? ORDER BY line_number
+            db --> orderRepo: ResultSet (one row per order line)
+        end
+        orderRepo --> app: orders: List<Order>
+
+        alt A repository threw IllegalStateException while mapping a row (BR-18)
+            note right of app: For example a menu item with price <= 0 or an invalid e-mail.
+            app --> user: The saved state is damaged. FoodFlow did not start.
+        else All rows mapped
+            app -> customerType: setRepositories(customerRepository, restaurantRepository,\norderRepository, districtRepository)
+            note right of app: Restaurant and Courier get their repositories the same way.
+            app --> user: Show the welcome menu
+        end
+    end
+end
+
+newpage
+
+title Persistence - Save Order (BR-18)
+
+entity "customer : Customer" as cust
+entity "order : Order" as order
+participant "orderRepository : SqliteOrderRepository" as orderRepo
+participant "database : DatabaseManager" as dbm
+participant "connection : Connection" as conn
+participant "statement : PreparedStatement" as ps
+database "SQLite" as db
+
+note over cust, orderRepo
+    Precondition: Customer.placeOrder has created a PLACED order.
+    The same save(order) also stores later status changes (accept, reject, cancel, ...).
+end note
+
+cust -> orderRepo: save(order)
+orderRepo -> dbm: openConnection()
+dbm --> orderRepo: connection
+orderRepo -> conn: setAutoCommit(false)
+
+group Save the order and its lines in one transaction
+    alt New order (no ID yet)
+        orderRepo -> conn: prepareStatement("INSERT INTO orders (customer_email, restaurant_id,\ncourier_id, status, payment_method, delivery_district, delivery_street,\ndelivery_fee, preperation_minutes, placed_at, accepted_at, rejection_reason)\nVALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", RETURN_GENERATED_KEYS)
+        conn --> orderRepo: statement
+        note right of orderRepo
+            Map each field by hand:
+            setString(1, order.customerEmail)
+            setString(2, order.restaurantId)
+            setString(3, order.courierId)
+            setString(4, order.status.name())
+            setString(5, order.paymentMethod)
+            setString(6, order.deliveryAddress.district)
+            setString(7, order.deliveryAddress.street)
+            setDouble(8, order.deliveryFee)
+            setInt(9, order.preparationMinutes)
+            setString(10, order.placedAt.toString())
+            setString(11, order.acceptedAt) / setString(12, order.rejectionReason)
+        end note
+        orderRepo -> ps: executeUpdate()
+        ps -> db: INSERT INTO orders
+        db --> ps: 1 row
+        orderRepo -> ps: getGeneratedKeys()
+        ps --> orderRepo: order_number (BR-6)
+        note right of orderRepo: Set the new order_number as order.id.
+
+        loop For each order line (lineNumber = 1, 2, ...)
+            orderRepo -> conn: prepareStatement("INSERT INTO order_lines (order_number,\nline_number, item_name, unit_price, quantity) VALUES (?, ?, ?, ?, ?)")
+            conn --> orderRepo: statement
+            note right of orderRepo
+                setInt(1, order.id), setInt(2, lineNumber),
+                setString(3, line.itemName), setDouble(4, line.unitPrice),
+                setInt(5, line.quantity)
+            end note
+            orderRepo -> ps: executeUpdate()
+            ps -> db: INSERT INTO order_lines
+            db --> ps: 1 row
+        end
+    else Existing order (status change)
+        orderRepo -> conn: prepareStatement("UPDATE orders SET courier_id = ?, status = ?,\npreperation_minutes = ?, accepted_at = ?, rejection_reason = ?\nWHERE order_number = ?")
+        conn --> orderRepo: statement
+        note right of orderRepo
+            setString(1, order.courierId), setString(2, order.status.name()),
+            setInt(3, order.preparationMinutes), setString(4, order.acceptedAt),
+            setString(5, order.rejectionReason), setInt(6, order.id)
+        end note
+        orderRepo -> ps: executeUpdate()
+        ps -> db: UPDATE orders
+        db --> ps: 1 row
+        note right of orderRepo: Order lines never change after placement (BR-7).
+    end
+
+    alt Every statement succeeded
+        orderRepo -> conn: commit()
+        conn -> db: COMMIT
+        orderRepo -> conn: close()
+        orderRepo --> cust: void
+    else SQLException
+        orderRepo -> conn: rollback()
+        conn -> db: ROLLBACK
+        note right of orderRepo: Nothing is half saved (R-8).
+        orderRepo -> conn: close()
+        orderRepo --> cust: IllegalStateException
+    end
+end
+
+@enduml
