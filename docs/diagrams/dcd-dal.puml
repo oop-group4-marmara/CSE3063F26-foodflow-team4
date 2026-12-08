@@ -5,37 +5,35 @@ skinparam shadowing false
 hide empty members
 
   interface ICustomerRepository {
-    +saveCustomer(customer: Customer): Customer
-    +findCustomerByEmail(email: String): Optional<Customer>
-    +customerExistsByEmail(email: String): boolean
+    +findByEmail(email: String): Optional<Customer>
+    +save(c: Customer): void
   }
   interface IOrderRepository {
-    +nextOrderNumber(): long
-    +saveOrder(order: Order): Order
-    +save(order: Order): void
-    +findOrdersByCustomerEmail(email: String): List<Order>
+    +findById(orderId: int): Optional<Order>
     +findByRestaurantId(restaurantId: String): List<Order>
+    +findByCustomerEmail(email: String): List<Order>
     +findWaitingOrders(): List<Order>
+    +save(o: Order): void
   }
   interface IRestaurantRepository {
-    +getAllRestaurants(): ArrayList<Restaurant>
-    +getRestaurantById(id: String): Restaurant
-    +save(restaurant: Restaurant): void
+    +findById(id: String): Optional<Restaurant>
+    +findAll(): List<Restaurant>
+    +save(r: Restaurant): void
   }
   interface ICourierRepository {
     +findById(id: String): Optional<Courier>
     +findAll(): List<Courier>
-    +save(courier: Courier): void
+    +save(c: Courier): void
   }
   interface IDistrictRepository {
-    +getDistanceKm(fromDistrict: String, toDistrict: String): double
+    +findByName(name: String): Optional<District>
+    +findAllAsMap(): Map<String, District>
   }
   class SqliteCustomerRepository {
     -database: DatabaseManager
     +SqliteCustomerRepository(database: DatabaseManager)
-    +saveCustomer(customer: Customer): Customer
-    +findCustomerByEmail(email: String): Optional<Customer>
-    +customerExistsByEmail(email: String): boolean
+    +findByEmail(email: String): Optional<Customer>
+    +save(c: Customer): void
     +loadAll(): List<Customer>
     -mapRow(row: ResultSet): Customer
   }
@@ -43,25 +41,23 @@ hide empty members
     -database: DatabaseManager
     -customers: ICustomerRepository
     -restaurants: IRestaurantRepository
-    -lastIssuedNumber: long
     +SqliteOrderRepository(database: DatabaseManager, customers: ICustomerRepository, restaurants: IRestaurantRepository)
-    +nextOrderNumber(): long
-    +saveOrder(order: Order): Order
-    +save(order: Order): void
-    +findOrdersByCustomerEmail(email: String): List<Order>
+    +findById(orderId: int): Optional<Order>
     +findByRestaurantId(restaurantId: String): List<Order>
+    +findByCustomerEmail(email: String): List<Order>
     +findWaitingOrders(): List<Order>
+    +save(o: Order): void
     +loadAll(): List<Order>
     -mapRow(row: ResultSet, connection: Connection): Order
-    -loadLines(orderNumber: long, connection: Connection): ArrayList<OrderLine>
+    -loadLines(orderId: int, connection: Connection): List<OrderLine>
   }
   class SqliteRestaurantRepository {
     -database: DatabaseManager
     -restaurants: Map<String, Restaurant>
     +SqliteRestaurantRepository(database: DatabaseManager, restaurants: Map<String, Restaurant>)
-    +getAllRestaurants(): ArrayList<Restaurant>
-    +getRestaurantById(id: String): Restaurant
-    +save(restaurant: Restaurant): void
+    +findById(id: String): Optional<Restaurant>
+    +findAll(): List<Restaurant>
+    +save(r: Restaurant): void
     +loadMenuItems(): void
     -mapRow(row: ResultSet): MenuItem
   }
@@ -70,13 +66,14 @@ hide empty members
     +SqliteCourierRepository(database: DatabaseManager)
     +findById(id: String): Optional<Courier>
     +findAll(): List<Courier>
-    +save(courier: Courier): void
+    +save(c: Courier): void
     -mapRow(row: ResultSet): Courier
   }
   class JsonDistrictRepository {
     -districts: Map<String, District>
     +JsonDistrictRepository(districts: Map<String, District>)
-    +getDistanceKm(fromDistrict: String, toDistrict: String): double
+    +findByName(name: String): Optional<District>
+    +findAllAsMap(): Map<String, District>
   }
   class JsonReferenceDataLoader {
     -dataDirectory: Path
@@ -131,8 +128,7 @@ end note
 
 note bottom of SqliteOrderRepository
   save inserts or updates the order and its lines in one transaction.
-  saveOrder accepts only new orders and returns the saved order.
-  Numbering resumes above the highest saved number and stops at Integer.MAX_VALUE.
+  For a new order, SQLite generates the ID and save sets it on the order.
 end note
 
 note bottom of SqliteCustomerRepository
@@ -140,7 +136,7 @@ note bottom of SqliteCustomerRepository
   Email lookup ignores case and surrounding spaces.
   A missing customer yields Optional.empty().
   Customer orders are returned in ascending order number.
-  Restaurant lookup returns a copy or null for an unknown ID.
+  An unknown restaurant ID yields Optional.empty().
 end note
 
 note bottom of SqliteRestaurantRepository
