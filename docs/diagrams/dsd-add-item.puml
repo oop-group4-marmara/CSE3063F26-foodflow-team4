@@ -1,0 +1,76 @@
+@startuml dsd-add-item
+
+title FoodFlow - DSD: addItem (Iteration 2)
+
+hide footbox
+autonumber
+
+actor Customer
+participant ":CustomerMenu" as UI <<ui>>
+participant ":ICustomerRepository" as CR
+participant ":IRestaurantRepository" as RR
+participant "c:Customer" as Cu
+participant "r:Restaurant" as R
+participant "oh:OpeningHours" as OH
+participant "mi:MenuItem" as MI
+
+Customer -> UI : add <restaurantId> <itemId> <quantity>
+activate UI
+
+UI -> CR : findByEmail(customerEmail)
+activate CR
+CR --> UI : Optional<Customer> c
+deactivate CR
+
+UI -> RR : findById(restaurantId)
+activate RR
+RR --> UI : Optional<Restaurant> r
+deactivate RR
+
+UI -> Cu : addItemToCart(r, itemId, quantity, clock)
+activate Cu
+
+== BR-10: restaurant must be open now ==
+Cu -> R : isOpen(clock)
+activate R
+R -> OH : isOpen(clock)
+activate OH
+note right of OH
+  Looks up today's interval
+end note
+OH --> R : open
+deactivate OH
+R --> Cu : open
+deactivate R
+
+alt restaurant is closed
+    Cu --> UI : throw IllegalStateException("The restaurant is closed")
+    UI --> Customer : refused: the restaurant is closed
+else restaurant is open
+    note over Cu, R
+      mi is the item with itemId in r.menu
+    end note
+
+    == BR-17: item must be available ==
+    Cu -> MI : isAvailable()
+    activate MI
+    MI --> Cu : available
+    deactivate MI
+
+    alt item is unavailable
+        Cu --> UI : throw IllegalStateException("The item is unavailable")
+        UI --> Customer : refused: the item is unavailable
+    else item is available
+        Cu --> UI
+        deactivate Cu
+        UI --> Customer : updated cart (lines, subtotal, fee, total)
+    end
+end
+
+note over UI, CR
+  The cart lives in memory only
+end note
+
+deactivate UI
+
+@enduml

@@ -1,0 +1,140 @@
+@startuml dsd-place-order
+
+title FoodFlow - DSD: placeOrder (Iteration 2)
+
+hide footbox
+autonumber
+
+actor Customer
+participant ":CustomerMenu" as UI <<ui>>
+participant ":ICustomerRepository" as CR
+participant ":IRestaurantRepository" as RR
+participant ":IDistrictRepository" as DR
+participant ":IOrderRepository" as OR
+participant "c:Customer" as Cu
+participant "r:Restaurant" as R
+participant "oh:OpeningHours" as OH
+participant "d:District" as D
+participant "mi:MenuItem" as MI
+participant "ol:OrderLine" as OL
+participant "o:Order" as O
+
+Customer -> UI : place
+activate UI
+
+note over UI
+  restaurantId is the restaurant the
+  Customer selected before.
+end note
+
+UI -> CR : findByEmail(customerEmail)
+activate CR
+CR --> UI : Optional<Customer> c
+deactivate CR
+
+UI -> RR : findById(restaurantId)
+activate RR
+RR --> UI : Optional<Restaurant> r
+deactivate RR
+
+UI -> DR : findByName(r.district)
+activate DR
+DR --> UI : Optional<District> d
+deactivate DR
+
+UI -> Cu : placeOrder(r, d, clock)
+activate Cu
+
+note over Cu
+  BR-4 (non-empty cart, delivery address)
+  is checked first.
+end note
+
+== BR-10: restaurant must be open now ==
+Cu -> R : isOpen(clock)
+activate R
+R -> OH : isOpen(clock)
+activate OH
+OH --> R : open
+deactivate OH
+R --> Cu : open
+deactivate R
+
+alt restaurant is closed
+    Cu --> UI : throw IllegalStateException("The restaurant is closed")
+    UI --> Customer : refused: the restaurant is closed
+else restaurant is open
+
+    == BR-17: no unavailable item in the cart ==
+    loop for each mi in c.cart
+        Cu -> MI : isAvailable()
+        activate MI
+        MI --> Cu : available
+        deactivate MI
+    end
+
+    alt an item is unavailable
+        Cu --> UI : throw IllegalStateException("Remove the unavailable item first")
+        UI --> Customer : refused: remove the unavailable item first
+    else all items are available
+
+        == BR-11: minimum basket ==
+        alt cart subtotal < r.minBasketAmount
+            Cu --> UI : throw IllegalStateException("Subtotal is below the minimum basket")
+            UI --> Customer : refused: subtotal is below the minimum basket
+        else cart subtotal >= r.minBasketAmount
+
+            == BR-12: distance-based delivery fee ==
+            Cu -> D : calculateDeliveryFeeTo(c.district)
+            activate D
+            D -> D : getDistanceTo(c.district)
+            note right of D
+              fee = 15.00 TL
+                + 7.00 TL * ceil(km)
+            end note
+            D --> Cu : deliveryFee
+            deactivate D
+
+            == BR-7: snapshot names and prices into OrderLines ==
+            loop for each cart line of c.cart
+                create OL
+                Cu -> OL : <<create>>
+                note right of OL
+                  itemName, unitPrice copied from mi
+                  as they are now; quantity from the line
+                end note
+            end
+
+            create O
+            Cu -> O : <<create>>
+            note right of O
+              customerEmail = c.email
+              restaurantId = r.id
+              deliveryDistrict = c.district
+              lines, deliveryFee
+              status = PLACED
+              placedAt = now(clock)
+            end note
+
+            note over Cu
+              c.cart is emptied
+            end note
+            Cu --> UI : o
+            deactivate Cu
+
+            UI -> OR : save(o)
+            activate OR
+            note right of OR
+              The orders table issues the
+              next order number (BR-6, BR-18).
+            end note
+            deactivate OR
+
+            UI --> Customer : receipt: order number, PLACED, lines,\nsubtotal, delivery fee, total
+        end
+    end
+end
+
+deactivate UI
+
+@enduml

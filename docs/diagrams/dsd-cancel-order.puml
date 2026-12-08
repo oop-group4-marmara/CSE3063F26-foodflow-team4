@@ -1,0 +1,69 @@
+@startuml dsd-cancel-order
+
+title FoodFlow - DSD: cancelOrder (Iteration 2)
+
+hide footbox
+autonumber
+
+actor Customer
+participant ":CustomerMenu" as UI <<ui>>
+participant ":ICustomerRepository" as CR
+participant ":IOrderRepository" as OR
+participant "c:Customer" as Cu
+participant "o:Order" as O
+
+Customer -> UI : cancel <orderId>
+activate UI
+
+UI -> CR : findByEmail(customerEmail)
+activate CR
+CR --> UI : Optional<Customer> c
+deactivate CR
+
+UI -> OR : findById(orderId)
+activate OR
+OR --> UI : Optional<Order> o
+deactivate OR
+
+alt order not found
+    UI --> Customer : refused: no such order
+else order found
+    UI -> Cu : cancelOrder(o)
+    activate Cu
+
+    alt o.customerEmail != c.email
+        Cu --> UI : throw IllegalArgumentException("Order not found")
+        UI --> Customer : refused: no such order
+    else order belongs to c
+
+        == BR-13: only a PLACED order can be cancelled ==
+        Cu -> O : cancel()
+        activate O
+        note right of O
+          Order owns its state machine,
+          the transitions of BR-14 live here.
+        end note
+        alt status is not PLACED
+            O --> Cu : throw IllegalStateException("Only a PLACED order can be cancelled")
+        else status is PLACED
+            note right of O : status = CANCELLED
+            O --> Cu
+        end
+        deactivate O
+        Cu --> UI
+        deactivate Cu
+
+        alt cancel() threw
+            UI --> Customer : refused: only a PLACED order can be cancelled
+        else order is CANCELLED
+            UI -> OR : save(o)
+            activate OR
+            deactivate OR
+            UI --> Customer : order <orderId> is CANCELLED
+        end
+    end
+end
+
+deactivate UI
+
+@enduml
