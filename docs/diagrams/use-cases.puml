@@ -17,9 +17,9 @@ rectangle FoodFlow {
     usecase "Check Order Status" as UC8
     usecase "Review Restaurant" as UC9
     usecase "Rate Courier" as UC10
-    usecase "Modify Menus" as UC11
-    usecase "Accept or Reject Orders" as UC12
-    usecase "Go Online" as UC13
+    usecase "Manage Menu" as UC11
+    usecase "Process Order" as UC12
+    usecase "Go Online/Offline" as UC13
     usecase "Deliver Order" as UC14
     usecase "Oversee Restaurants, Couriers and Orders" as UC15
     usecase "Configure Fees and Promotions" as UC16

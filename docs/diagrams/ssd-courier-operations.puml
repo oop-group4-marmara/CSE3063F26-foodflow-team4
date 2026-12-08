@@ -1,0 +1,41 @@
+@startuml ssd-courier-operations
+
+title FoodFlow - SSD: Go Online/Offline (Iteration 2)
+
+hide footbox
+
+actor Courier
+participant ":System" as System
+
+Courier -> System : loginCourier(courierId : String, pin : String)
+activate System
+alt courier id or PIN is wrong
+    System --> Courier : refused: wrong courier id or PIN
+else login is correct
+    System --> Courier : name, district, online state, current job
+end
+deactivate System
+
+loop while the Courier changes the online state
+    alt go online (online = true)
+        Courier -> System : setOnlineStatus(online : boolean)
+        activate System
+        alt an order is waiting and the Courier has no job
+            System --> Courier : status online, assigned order (oldest waiting order)
+        else no order is waiting
+            System --> Courier : status online, no job
+        end
+        deactivate System
+    else go offline (online = false)
+        Courier -> System : setOnlineStatus(online : boolean)
+        activate System
+        alt Courier has a job
+            System --> Courier : refused: finish the current job before going offline
+        else Courier has no job
+            System --> Courier : status offline
+        end
+        deactivate System
+    end
+end
+
+@enduml

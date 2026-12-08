@@ -1,0 +1,69 @@
+@startuml ssd-process-order
+
+title FoodFlow - SSD: Process Order (Iteration 2)
+
+hide footbox
+
+actor Owner
+participant ":System" as System
+
+Owner -> System : loginOwner(restaurantId : String, pin : String)
+activate System
+alt restaurant id or PIN is wrong
+    System --> Owner : refused: wrong restaurant id or PIN
+else login is correct
+    System --> Owner : restaurant name
+end
+deactivate System
+
+Owner -> System : listPlacedOrders()
+activate System
+System --> Owner : PLACED orders with number, lines, total, delivery district
+deactivate System
+
+loop while the Owner processes orders
+    alt accept an order
+        Owner -> System : acceptOrder(orderNumber : int, preparationMinutes : int)
+        activate System
+        alt order is unknown or not of this restaurant
+            System --> Owner : refused: unknown order
+        else order is not PLACED
+            System --> Owner : refused: only a PLACED order can be accepted
+        else preparation time is not 5-90 minutes
+            System --> Owner : refused: preparation time must be 5-90 minutes
+        else order is accepted
+            alt a free online courier exists
+                System --> Owner : status ACCEPTED, preparation time, assigned courier
+            else no free courier
+                System --> Owner : status ACCEPTED, waiting for a courier
+            end
+        end
+        deactivate System
+    else reject an order
+        Owner -> System : rejectOrder(orderNumber : int, reason : String)
+        activate System
+        alt order is unknown or not of this restaurant
+            System --> Owner : refused: unknown order
+        else order is not PLACED
+            System --> Owner : refused: only a PLACED order can be rejected
+        else reason is empty
+            System --> Owner : refused: a reason is required
+        else order is rejected
+            System --> Owner : status REJECTED, reason
+        end
+        deactivate System
+    else mark an order ready
+        Owner -> System : markOrderAsReady(orderNumber : int)
+        activate System
+        alt order is unknown or not of this restaurant
+            System --> Owner : refused: unknown order
+        else order is not ACCEPTED
+            System --> Owner : refused: only an ACCEPTED order can be marked READY
+        else order is ready
+            System --> Owner : status READY
+        end
+        deactivate System
+    end
+end
+
+@enduml
