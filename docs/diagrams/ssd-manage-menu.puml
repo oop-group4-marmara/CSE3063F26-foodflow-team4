@@ -13,39 +13,39 @@ alt restaurant id or PIN is wrong
     System --> Owner : refused: wrong restaurant id or PIN
 else login is correct
     System --> Owner : restaurant name, menu with prices and availability
-end
-deactivate System
+    deactivate System
 
-loop while the Owner changes the menu
-    alt add a menu item
-        Owner -> System : addMenuItem(name : String, category : String, price : double)
-        activate System
-        alt price is not positive or name is empty
-            System --> Owner : refused: name and a positive price are required
-        else item is valid
-            System --> Owner : new item id, item added and available
+    loop while the Owner changes the menu
+        alt add a menu item
+            Owner -> System : addMenuItem(name : String, category : String, price : double)
+            activate System
+            alt price is not positive or name is empty
+                System --> Owner : refused: name and a positive price are required
+            else item is valid
+                System --> Owner : new item id, item added and available
+            end
+            deactivate System
+        else change a price
+            Owner -> System : updateItemPrice(itemId : String, newPrice : double)
+            activate System
+            alt item is not in this restaurant's menu
+                System --> Owner : refused: unknown item
+            else price is not positive
+                System --> Owner : refused: price must be positive
+            else price is valid
+                System --> Owner : new price (placed orders keep their prices)
+            end
+            deactivate System
+        else change availability
+            Owner -> System : setItemAvailability(itemId : String, available : boolean)
+            activate System
+            alt item is not in this restaurant's menu
+                System --> Owner : refused: unknown item
+            else item exists
+                System --> Owner : item marked available or unavailable
+            end
+            deactivate System
         end
-        deactivate System
-    else change a price
-        Owner -> System : updateItemPrice(itemId : String, newPrice : double)
-        activate System
-        alt item is not in this restaurant's menu
-            System --> Owner : refused: unknown item
-        else price is not positive
-            System --> Owner : refused: price must be positive
-        else price is valid
-            System --> Owner : new price (placed orders keep their prices)
-        end
-        deactivate System
-    else change availability
-        Owner -> System : setItemAvailability(itemId : String, available : boolean)
-        activate System
-        alt item is not in this restaurant's menu
-            System --> Owner : refused: unknown item
-        else item exists
-            System --> Owner : item marked available or unavailable
-        end
-        deactivate System
     end
 end
 

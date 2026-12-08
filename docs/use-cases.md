@@ -4,6 +4,10 @@ Diagram: `diagrams/use-cases.puml`.
 
 Operation contracts: `contracts.md`.
 
+## Shared extension: damaged saved state
+
+**S1 Damaged saved state** — When the program starts, the System restores the customers, orders, menu changes and couriers from the SQLite database. Missing state means "nothing yet". If the saved state is damaged, the System reports the problem and stops before any user can log in or work; it never starts with partially loaded data. It applies to every use case that works with saved data (UC5, UC6, UC7, UC8, UC11, UC12, UC13, UC14); the fully dressed ones list it as extension \*b. (BR-18, R-7)
+
 ## Brief use cases
 **UC1 Identify the Customer** — *The Customer wants to save their information so that orders reach them correctly. So the Customer registers with name, e-mail and address, and the system keeps it and makes them the current Customer. Next time the e-mail alone is enough.*
 
@@ -59,6 +63,7 @@ Operation contracts: `contracts.md`.
 **Extensions**
 
 - \*a. At any time, Customer enters an unknown command. System reports a message to the Customer. (BR-9)
+- \*b. The saved state is damaged at startup. System reports it and does not start (see S1). (BR-18)
 - 2a. The quantity is not in the allowed range of 1 to 20. System refuses the addition and reports that the quantity must be between 1 and 20. (BR-1)
 - 2b. Customer adds an item already in a line. System increases the quantity of the same line. (BR-3)
 - 2b1. The increase might exceed 20, so the System refuses the addition. (BR-1)
@@ -79,7 +84,8 @@ Operation contracts: `contracts.md`.
 **Technology and data variations**
 
 - The item and the quantity are typed as identifiers.
-- The Restaurants and their reference data come from `restaurants.json`; menu changes and the cart are stored in the SQLite database. (BR-18)
+- The Restaurants and their reference data come from `restaurants.json`; menu changes are stored in the SQLite database. (BR-18)
+- The cart is kept only while the program runs; it is not saved.
 - The cart is shown as a console table; the delivery fee is computed from the distance between the districts. (BR-12)
 
 **Frequency of occurrence**
@@ -117,6 +123,7 @@ Very frequent: several times in every ordering session, and the most used use ca
 **Extensions**
 
 - \*a. The Customer abandons the operation or enters an unknown command. System reports it with an error. (BR-9)
+- \*b. The saved state is damaged at startup. System reports it and does not start (see S1). (BR-18)
 - 2a. The cart is empty. System reports that the cart must contain at least one menu item. (BR-4)
 - 2b. The Customer has no delivery address. System refuses to continue and asks them to complete the registration. (BR-4, UC1)
 - 2c. The Restaurant is closed now. System refuses the order and reports that the restaurant is closed. (BR-10)
@@ -125,6 +132,9 @@ Very frequent: several times in every ordering session, and the most used use ca
 - 3a. The price is not positive or the quantity is not in the range. System stops placing the order and reports it. (BR-1)
 - 4a. The order number is not greater than every number already given out, so it cannot be assigned. System reports it to the Customer. (BR-6)
 - 5a. The receipt cannot be shown although the order number and the status are fine. System reports that the receipt is unavailable and that the Customer can see the order through UC7.
+- 7a. Customer cancels the order.
+    1. The order is PLACED. System sets the status to CANCELLED. (BR-13, BR-14)
+    2. The order is not PLACED (for example the Owner has already accepted it). System refuses the cancellation and the order keeps its status. (BR-13, BR-14)
 
 **Special requirements**
 
@@ -153,7 +163,7 @@ Once at the end of each ordering session.
 | Level                              | User goal                                                                                                                                                                                                                                                                   |
 | Primary actor                      | Owner                                                                                                                                                                                                                                                                       |
 | Stakeholders and interests         | **Owner:** wants to see new orders and decide quickly. **Customer:** wants a fast answer and, if rejected, a reason. **Courier:** wants a job only when one is free and the order is real.                                                                                    |
-| Preconditions                      | The Owner is logged in with the restaurant id and PIN. UC6: the restaurant has at least one PLACED order.                                                                                                                                                                   |
+| Preconditions                      | The Owner is logged in with the restaurant id and PIN.                                                                                                                                                                                                                       |
 | Success guarantee (postconditions) | BR-13: the order is ACCEPTED with a preparation time of 5–90 minutes, or REJECTED with a reason.<br>BR-14: an ACCEPTED order can later become READY.<br>BR-15: an ACCEPTED order is assigned to the nearest free online Courier, or waits.<br>BR-18: the change is stored. |
 | Trigger                            | The Owner wants to handle the restaurant's new orders.                                                                                                                                                                                                                      |
 
@@ -170,6 +180,7 @@ Once at the end of each ordering session.
 **Extensions**
 
 - \*a. At any time, Owner enters an unknown command. System reports it and nothing changes. (BR-9)
+- \*b. The saved state is damaged at startup. System reports it and does not start (see S1). (BR-18)
 - 2a. The restaurant has no PLACED orders. System reports that there are no new orders.
 - 3a. Owner rejects the order with a reason instead.
     1. System checks that the order is PLACED and the reason is not empty, sets the status to REJECTED and stores the reason. (BR-13)
@@ -223,6 +234,7 @@ Several times for every order of the restaurant.
 **Extensions**
 
 - \*a. At any time, Courier enters an unknown command. System reports it and nothing changes. (BR-9)
+- \*b. The saved state is damaged at startup. System reports it and does not start (see S1). (BR-18)
 - 1a. The Courier has no job. System reports that there is nothing to pick up. (BR-16)
 - 2a. The order is assigned to another Courier. System refuses: only the assigned Courier can pick up the order. (BR-16)
 - 2b. The order is not READY. System refuses: pick-up requires READY. (BR-14, BR-16)
