@@ -1,0 +1,91 @@
+@startuml
+title Courier Operations - Online Status and Pick Up Order
+
+actor "Courier" as CourierActor
+boundary "console : ConsoleUI" as console
+boundary "menu : CourierMenu" as menu
+entity "courier : Courier" as courier
+entity "order : Order" as order
+participant "orderRepository : IOrderRepository" as orderRepo
+participant "courierRepository : ICourierRepository" as courierRepo
+database "SQLite" as db
+
+CourierActor -> console: Open courier operations
+console -> menu: Open courier menu
+
+alt No authenticated courier session
+    menu --> CourierActor: Please log in to use courier operations.
+else Authenticated courier could not be found
+    menu --> CourierActor: Courier not found.
+else Authenticated courier is available
+    loop While the courier continues
+        alt Set online status
+            CourierActor -> menu: Select online or offline
+            menu -> courier: setOnlineStatus(boolean online)
+            alt Going offline with an active order (BR-16)
+                courier --> menu: IllegalStateException
+                menu --> CourierActor: Finish the active order before going offline.
+            else Status change is allowed
+                note right of courier: Set the requested online status.
+                opt Status changed from offline to online and courier has no active order (BR-15)
+                    courier -> orderRepo: findWaitingOrders()
+                    orderRepo -> db: Read unassigned waiting orders
+                    db --> orderRepo: Matching rows
+                    orderRepo --> courier: waitingOrders (List<Order>)
+                    opt At least one order is waiting
+                        note right of courier: Select the order with the earliest acceptedAt.
+                        courier -> courier: assignTo(order)
+                        courier -> order: assignCourier(courierId)
+                        order --> courier: void
+                        note right of courier: Record the assigned order's ID as activeOrderId.
+                        courier -> orderRepo: save(order)
+                        orderRepo -> db: Update the order's courier_id
+                        db --> orderRepo: Update completed
+                        orderRepo --> courier: void
+                    end
+                end
+                courier -> courierRepo: save(this)
+                courierRepo -> db: Update online and active_order_id
+                db --> courierRepo: Update completed
+                courierRepo --> courier: void
+                courier --> menu: Optional<Order> (new assignment, if any)
+                menu --> CourierActor: Show current status and any new assignment.
+            end
+
+        else Pick up active order
+            CourierActor -> menu: Select pick up active order
+            menu -> courier: pickUpOrder()
+            alt Courier has no active order
+                courier --> menu: IllegalStateException
+                menu --> CourierActor: No active order to pick up.
+            else Courier has an activeOrderId
+                courier -> orderRepo: findById(activeOrderId)
+                orderRepo -> db: Read order by ID
+                db --> orderRepo: Order data, if found
+                orderRepo --> courier: Optional<Order>
+                alt Order could not be found
+                    courier --> menu: IllegalStateException
+                    menu --> CourierActor: The active order could not be found.
+                else Order is available
+                    courier -> order: markPickedUp(courierId)
+                    alt Order is not READY or is not assigned to this courier (BR-16)
+                        order --> courier: IllegalStateException
+                        courier --> menu: IllegalStateException
+                        menu --> CourierActor: This order cannot be picked up.
+                    else Order is READY and assigned to this courier
+                        note right of order: Set status to PICKED_UP.
+                        order --> courier: void
+                        courier -> orderRepo: save(order)
+                        orderRepo -> db: Update order status
+                        db --> orderRepo: Update completed
+                        orderRepo --> courier: void
+                        courier --> menu: void
+                        menu --> CourierActor: Order picked up.
+                    end
+                end
+            end
+        end
+    end
+end
+
+@enduml
