@@ -1,0 +1,321 @@
+@startuml
+' Clean orthogonal lines and hide empty class boxes if needed
+skinparam linetype ortho
+skinparam classAttributeIconSize 0
+
+
+enum OrderStatus
+{
+   
+   PLACED
+   ACCEPTED
+   READY
+   PICKED_UP
+   DELIVERED
+   REJECTED
+   CANCELLED
+
+}
+
+enum PaymentMethod
+{
+CASH_ON_DELIVERY
+}
+
+' ==========================================
+' 2. DOMAIN MODELS
+' ==========================================
+class Customer
+{
+- email: String
+- name: String
+- address: Address
+- cart: Cart
++ static setRepositories(ICustomerRepository customerRepo, IRestaurantRepository restaurantRepo, IOrderRepository orderRepo, IDistrictRepository districtRepo): void
++ static findByEmail(String email): Optional<Customer>
++ addItemToCart(String restaurantId, String itemId, int quantity, Clock clock): void
++ placeOrder(String paymentMethod, Clock clock): Order
++ cancelOrder(int orderId): void
++ getOrders(): List<Order>
+
+}
+
+class Cart
+{
+- restaurantId: String
+- lines: List<CartLine>
++ addItem(Restaurant restaurant, MenuItem item, int quantity): void
++ getSubtotal(): double
++ isEmpty(): boolean
++ clear(): void
+}
+
+class CartLine
+{
+- menuItem: MenuItem
+- quantity: int
++ incrementQuantity(int delta): void
++ getLineTotal(): double
+}
+
+class Address <<record>>
+{
+- district: String
+- street: String
+}
+
+
+class Restaurant {
+- id: String
+- name: String
+- cuisine: String
+- district: String
+- ownerPin: String
+- minBasketAmount: double
+- openingHours: OpeningHours
+- menu: List<MenuItem>
++ static setRepositories(IRestaurantRepository restaurantRepo, IOrderRepository orderRepo, ICourierRepository courierRepo, IDistrictRepository districtRepo): void
++ static findAll(): List<Restaurant>
++ static authenticateOwner(String restaurantId, String pin): Optional<Restaurant>
++ isOpen(Clock clock): boolean
++ addMenuItem(String name, String category, double price): MenuItem
++ updateItemPrice(String itemId, double newPrice): void
++ setItemAvailability(String itemId, boolean available): void
++ acceptOrder(int orderId, int preparationMinutes, Clock clock): Optional<Courier>
++ rejectOrder(int orderId, String reason): void
++ markOrderAsReady(int orderId): void
++ getOrders(): List<Order>
+}
+
+class MenuItem
+{
+- id: String
+- name: String
+- category: String
+- price: double
+- available: boolean
++ updatePrice(double newPrice): void
++ setAvailable(boolean available): void
++ isAvailable(): boolean
+}
+class OpeningHours
+{
+- schedule: Map<DayOfWeek, TimeRange>
++ isOpen(Clock clock): boolean
+}
+
+class Order 
+{
+- id: int
+- customerEmail: String
+- restaurantId: String
+- deliveryAddress: Address
+- paymentMethod: String
+- lines: List<OrderLine>
+- status: OrderStatus
+- courierId: String
+- deliveryFee: double
+- preparationMinutes: int
+- placedAt: LocalDateTime
+- acceptedAt: LocalDateTime
+- rejectionReason: String
++ accept(int preparationMinutes, Clock clock): void
++ reject(String reason): void
++ markReady(): void
++ markPickedUp(String courierId): void
++ markDelivered(): void
++ cancel(): void
++ assignCourier(String courierId): void
++ getSubtotal(): double
++ getTotal(): double
+
+}
+
+class OrderLine
+{
+- itemName: String
+- unitPrice: double
+- quantity: int
++ getLineTotal(): double
+}
+
+class Courier
+{
+- id: String
+- name: String
+- district: String
+- pin: String
+- online: boolean
+- activeOrderId: Optional<Integer>
++ static setRepositories(ICourierRepository courierRepo, IOrderRepository orderRepo, IDistrictRepository districtRepo): void
++ static authenticate(String courierId, String pin): Optional<Courier>
++ setOnlineStatus(boolean online): Optional<Order>
++ pickUpOrder(int orderId): void
++ deliverOrder(int orderId): Optional<Order>
++ getAssignedTo(Order order): void
++ getActiveJob(): Optional<Order>
++ static assignBestCourier(int orderId, String restaurantDistrict): Optional<Courier>
+}
+
+
+class District
+{
+- name: String
+- distances: Map<String, Double>
+- sameDistrictKm: double
++ getDistanceTo(String targetDistrict): double
++ calculateDeliveryFeeTo(String targetDistrict): double
+}
+
+
+
+
+
+interface IOrderRepository
+{
++ findById(int orderId): Optional<Order>
++ findByRestaurantId(String restaurantId): List<Order>
++ findByCustomerEmail(String email): List<Order>
++ findWaitingOrders(): List<Order>
++ save(Order o): void
+}
+
+interface IRestaurantRepository
+{
++ findById(String id): Optional<Restaurant>
++ findAll(): List<Restaurant>
++ save(Restaurant r): void
+}
+interface ICourierRepository
+{
++ findById(String id): Optional<Courier>
++ findAll(): List<Courier>
++ save(Courier c): void
+}
+interface ICustomerRepository
+{
++ findByEmail(String email): Optional<Customer>
++ save(Customer c): void
+}
+
+interface IDistrictRepository
+{
++ findByName(String name): Optional<District>
++ findAllAsMap(): Map<String, District>
+}
+
+
+' ==========================================
+' 3. RELATIONS
+' ==========================================
+
+' --- Composition (whole owns part) ---
+Customer "0..*" --> "1" Address : address
+Customer "1" *-- "1" Cart : cart
+Cart "1" *-- "0..*" CartLine : lines
+Restaurant "1" *-- "0..*" MenuItem : menu
+Restaurant "1" *-- "1" OpeningHours : openingHours
+Order "1" *-- "1..*" OrderLine : lines
+Order "0..*" --> "1" Address : deliveryAddress
+
+' --- Associations (object or enum reference) ---
+CartLine --> "1" MenuItem : menuItem
+Order --> "1" OrderStatus : status
+
+' --- Associations by ID / name (stored as String or Integer) ---
+Cart "0..*" --> "0..1" Restaurant : restaurantId
+Order "0..*" --> "1" Customer : customerEmail
+Order "0..*" --> "1" Restaurant : restaurantId
+Order "0..*" --> "0..1" Courier : courierId
+Courier --> "0..1" Order : activeOrderId
+Address "0..*" --> "1" District : district
+Restaurant "0..*" --> "1" District : district
+Courier "0..*" --> "1" District : district
+
+' --- Domain dependencies (uses / creates) ---
+Customer ..> Order : <<create>>
+Customer ..> Restaurant : browses menu
+Customer ..> District : delivery fee
+Cart ..> MenuItem : adds
+Restaurant ..> Order : processes
+Restaurant ..> Courier : dispatches
+Courier ..> Order : picks up / delivers
+
+' --- Models -> repository interfaces (setRepositories) ---
+Customer ..> ICustomerRepository
+Customer ..> IRestaurantRepository
+Customer ..> IOrderRepository
+Customer ..> IDistrictRepository
+
+Restaurant ..> IRestaurantRepository
+Restaurant ..> IOrderRepository
+Restaurant ..> ICourierRepository
+Restaurant ..> IDistrictRepository
+
+Courier ..> ICourierRepository
+Courier ..> IOrderRepository
+Courier ..> IDistrictRepository
+
+' --- Repository interfaces -> managed types ---
+IOrderRepository ..> Order
+IRestaurantRepository ..> Restaurant
+ICourierRepository ..> Courier
+ICustomerRepository ..> Customer
+IDistrictRepository ..> District
+
+
+' ==========================================
+' 5. GRASP & SOLID NOTES
+' ==========================================
+note top of Customer
+  **GRASP Creator**: creates Order in placeOrder(),
+  because it has the initializing data (cart, address)
+end note
+
+note top of Cart
+  **GRASP Creator**: contains and creates CartLine
+  **GRASP Information Expert**: knows its lines,
+  so it computes the subtotal
+end note
+
+note bottom of CartLine
+  **GRASP Information Expert**: line total from
+  its item price and quantity
+end note
+
+note top of Restaurant
+  **GRASP Creator**: contains and creates MenuItem
+end note
+
+note top of Order
+  **GRASP Information Expert**: knows its status, so it
+  guards the transitions (BR-13, BR-14); knows its lines
+  and fee, so it computes subtotal and total
+  **GRASP Creator**: contains and creates OrderLine
+end note
+
+note bottom of OrderLine
+  **GRASP Information Expert**: computes its line total
+  from copied name and price (BR-7, BR-17)
+end note
+
+note bottom of OpeningHours
+  **GRASP Information Expert**: knows the schedule (BR-10)
+  **SRP**: changes only if opening-hour rules change
+end note
+
+note bottom of District
+  **GRASP Information Expert**: knows the distances (BR-12)
+  **SRP**: only distance and delivery fee rules
+end note
+
+note top of Courier
+  **GRASP Information Expert**: knows its active job (BR-16)
+end note
+
+note bottom of IOrderRepository
+  **DIP** (applies to all five repository interfaces):
+  the domain owns the interfaces, the DAL implements them
+end note
+
+@enduml
