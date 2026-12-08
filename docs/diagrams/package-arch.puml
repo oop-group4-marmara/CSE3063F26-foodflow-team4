@@ -15,6 +15,7 @@ package "edu.marmara.cse3063.foodflow" {
 
   package "domain" {
     package "models" {
+      [Seeder]
       [Customer]
       [Cart]
       [CartLine]
@@ -30,6 +31,7 @@ package "edu.marmara.cse3063.foodflow" {
     }
 
     package "repositories" {
+      interface IReferenceDataLoader
       interface ICustomerRepository
       interface IRestaurantRepository
       interface IOrderRepository
@@ -50,9 +52,8 @@ package "edu.marmara.cse3063.foodflow" {
 }
 
 ' Dependencies: ui -> domain <- dal (DIP)
-ui ..> models : invokes domain methods
-[App] ..> dal : wires repositories at startup
-models ..> repositories : loads & saves aggregates
+ui ..> models : invokes domain methods & Seeder
+models ..> repositories : loads, seeds & saves aggregates
 dal ..|> repositories : implements (DIP)
 dal ..> models : hydrates & persists
 @enduml
