@@ -58,47 +58,54 @@ else Cart has items
             cust -> menuItem: isAvailable()
             menuItem --> cust: available: boolean
         end
-        cust -> cart: getSubtotal()
-        cart --> cust: subtotal: double
 
         alt An item in the cart is unavailable (BR-17)
             cust --> ui: IllegalStateException
             ui --> customer: Remove the unavailable item first.
-        else Subtotal is below restaurant.minBasketAmount (BR-11)
-            cust --> ui: IllegalStateException
-            ui --> customer: Subtotal is below the minimum basket.
-        else All checks pass
-            cust -> district: calculateDeliveryFeeTo(customer.address.district)
-            district -> district: getDistanceTo(customer.address.district)
-            note right of district: fee = 15.00 TL + 7.00 TL per started km (BR-12)
-            district --> cust: deliveryFee: double
-
+        else All items are available
             loop For each line in cart.lines
                 cust -> orderLine: <<create>> OrderLine
                 note right of orderLine
-                    Copy the item's name and price as they are now,
-                    and the line's quantity (BR-7).
+                    Copy the item's current name and price from the
+                    reloaded restaurant's menu, and the line's quantity (BR-7).
                 end note
+                cust -> orderLine: getLineTotal()
+                orderLine --> cust: lineTotal: double
             end
-
-            cust -> order: <<create>> Order
-            note right of order
-                Set customerEmail, restaurantId, deliveryAddress,
-                paymentMethod, lines and deliveryFee;
-                status PLACED; placedAt from clock.
+            note right of cust
+                subtotal = sum of the order lines' totals, so the
+                minimum basket check uses the same current prices
+                as the order.
             end note
 
-            group Save the order and its lines in one transaction
-                cust -> orderRepo: save(order)
-                orderRepo -> db: INSERT into orders and order_lines
-                db --> orderRepo: New order_number (BR-6, BR-18)
-                orderRepo --> cust: void
-            end
+            alt Subtotal is below restaurant.minBasketAmount (BR-11)
+                cust --> ui: IllegalStateException
+                ui --> customer: Subtotal is below the minimum basket.
+            else Subtotal reaches the minimum basket
+                cust -> district: calculateDeliveryFeeTo(customer.address.district)
+                district -> district: getDistanceTo(customer.address.district)
+                note right of district: fee = 15.00 TL + 7.00 TL per started km (BR-12)
+                district --> cust: deliveryFee: double
 
-            cust -> cart: clear()
-            cart --> cust: void
-            cust --> ui: order: Order
-            ui --> customer: Display receipt (order number, PLACED, lines, subtotal, fee, total)
+                cust -> order: <<create>> Order
+                note right of order
+                    Set customerEmail, restaurantId, deliveryAddress,
+                    paymentMethod, lines and deliveryFee;
+                    status PLACED; placedAt from clock.
+                end note
+
+                group Save the order and its lines in one transaction
+                    cust -> orderRepo: save(order)
+                    orderRepo -> db: INSERT into orders and order_lines
+                    db --> orderRepo: New order_number (BR-6, BR-18)
+                    orderRepo --> cust: void
+                end
+
+                cust -> cart: clear()
+                cart --> cust: void
+                cust --> ui: order: Order
+                ui --> customer: Display receipt (order number, PLACED, lines, subtotal, fee, total)
+            end
         end
     end
 end

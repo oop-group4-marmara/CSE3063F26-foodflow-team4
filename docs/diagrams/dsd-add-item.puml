@@ -53,18 +53,22 @@ else Restaurant exists
                 ui --> customer: This item is unavailable.
             else Item is available
                 cust -> cart: addItem(restaurant, menuItem, quantity)
-                alt Cart holds another restaurant's items (BR-2)
+                alt Quantity is outside 1-20 (BR-1)
+                    cart --> cust: IllegalArgumentException
+                    cust --> ui: IllegalArgumentException
+                    ui --> customer: Quantity must be between 1 and 20.
+                else Cart holds another restaurant's items (BR-2)
                     cart --> cust: IllegalStateException
                     cust --> ui: IllegalStateException
                     ui --> customer: Empty the cart to order from another restaurant.
                 else Cart already has a line for this item (BR-3)
                     cart -> cartLine: incrementQuantity(quantity)
-                    alt New quantity is above 20 (BR-1)
+                    alt New total quantity is above 20 (BR-1)
                         cartLine --> cart: IllegalArgumentException
                         cart --> cust: IllegalArgumentException
                         cust --> ui: IllegalArgumentException
                         ui --> customer: Quantity must be between 1 and 20.
-                    else New quantity is valid
+                    else New total quantity is valid
                         cartLine --> cart: void
                         cart --> cust: void
                         cust --> ui: void
@@ -72,21 +76,14 @@ else Restaurant exists
                     end
                 else No line for this item
                     cart -> cartLine: <<create>> CartLine
-                    alt Quantity is outside 1-20 (BR-1)
-                        cartLine --> cart: IllegalArgumentException
-                        cart --> cust: IllegalArgumentException
-                        cust --> ui: IllegalArgumentException
-                        ui --> customer: Quantity must be between 1 and 20.
-                    else Quantity is valid
-                        note right of cart
-                            Add the new line. If the cart was empty,
-                            set restaurantId to the restaurant's ID.
-                            The cart lives in memory only.
-                        end note
-                        cart --> cust: void
-                        cust --> ui: void
-                        ui --> customer: Display updated cart (lines, subtotal, fee, total)
-                    end
+                    note right of cart
+                        Add the new line. If the cart was empty,
+                        set restaurantId to the restaurant's ID.
+                        The cart lives in memory only.
+                    end note
+                    cart --> cust: void
+                    cust --> ui: void
+                    ui --> customer: Display updated cart (lines, subtotal, fee, total)
                 end
             end
         end
