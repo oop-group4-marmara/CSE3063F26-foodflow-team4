@@ -1,0 +1,59 @@
+@startuml
+title FoodFlow 3 Layer Package Architecture Diagram
+skinparam packageStyle folder
+skinparam linetype ortho
+
+package "edu.marmara.cse3063.foodflow" {
+
+  package "ui" {
+    [App]
+    [ConsoleUI]
+    [CustomerMenu]
+    [OwnerMenu]
+    [CourierMenu]
+  }
+
+  package "domain" {
+    package "models" {
+      [Seeder]
+      [Customer]
+      [Cart]
+      [CartLine]
+      [Address]
+      [Restaurant]
+      [MenuItem]
+      [OpeningHours]
+      [Order]
+      [OrderLine]
+      [OrderStatus]
+      [Courier]
+      [District]
+    }
+
+    package "repositories" {
+      interface IReferenceDataLoader
+      interface ICustomerRepository
+      interface IRestaurantRepository
+      interface IOrderRepository
+      interface ICourierRepository
+      interface IDistrictRepository
+    }
+  }
+
+  package "dal" {
+    [DatabaseManager]
+    [JsonReferenceDataLoader]
+    [SqliteCustomerRepository]
+    [SqliteRestaurantRepository]
+    [SqliteOrderRepository]
+    [SqliteCourierRepository]
+    [JsonDistrictRepository]
+  }
+}
+
+' Dependencies: ui -> domain <- dal (DIP)
+ui ..> models : invokes domain methods & Seeder
+models ..> repositories : loads, seeds & saves aggregates
+dal ..|> repositories : implements (DIP)
+dal ..> models : hydrates & persists
+@enduml
