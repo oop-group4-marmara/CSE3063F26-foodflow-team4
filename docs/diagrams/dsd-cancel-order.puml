@@ -1,0 +1,51 @@
+@startuml
+title Place Order - Cancel Order
+
+actor Customer as customer
+boundary ConsoleUI as console
+boundary CustomerMenu as ui
+entity "customer : Customer" as cust
+entity "order : Order" as order
+participant "orderRepository : IOrderRepository" as orderRepo
+database "SQLite" as db
+
+note over customer, cust
+    Precondition: The customer is registered and signed in (UC1).
+    CustomerMenu holds the signed-in customer, loaded with Customer.findByEmail(email).
+end note
+customer -> console: Open customer menu
+console -> ui: Open customer menu
+
+customer -> ui: Select an order to cancel
+ui -> cust: cancelOrder(int orderId): void
+cust -> orderRepo: findById(orderId)
+orderRepo -> db: Read order and order lines by ID
+db --> orderRepo: Order data, if found
+orderRepo --> cust: Optional<Order>
+
+alt Order is missing, or belongs to another customer
+    cust --> ui: IllegalArgumentException
+    ui --> customer: Order not found.
+else Order belongs to this customer
+    cust -> order: cancel()
+    note right of order
+        Order owns its state machine,
+        the transitions of BR-14 live here.
+    end note
+    alt Order is not PLACED (BR-13)
+        order --> cust: IllegalStateException
+        cust --> ui: IllegalStateException
+        ui --> customer: Only a PLACED order can be cancelled.
+    else Order is PLACED
+        note right of order: Set status to CANCELLED.
+        order --> cust: void
+        cust -> orderRepo: save(order)
+        orderRepo -> db: Update the order's status
+        db --> orderRepo: Update completed
+        orderRepo --> cust: void
+        cust --> ui: void
+        ui --> customer: Order cancelled.
+    end
+end
+
+@enduml

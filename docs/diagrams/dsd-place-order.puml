@@ -1,0 +1,113 @@
+@startuml
+title Place Order
+
+actor Customer as customer
+boundary ConsoleUI as console
+boundary CustomerMenu as ui
+entity "customer : Customer" as cust
+entity "cart : Cart" as cart
+entity "restaurant : Restaurant" as restaurant
+entity "openingHours : OpeningHours" as hours
+entity "district : District" as district
+entity "menuItem : MenuItem" as menuItem
+entity "orderLine : OrderLine" as orderLine
+entity "order : Order" as order
+participant "restaurantRepository : IRestaurantRepository" as restaurantRepo
+participant "districtRepository : IDistrictRepository" as districtRepo
+participant "orderRepository : IOrderRepository" as orderRepo
+database "SQLite" as db
+
+note over customer, cust
+    Precondition: The customer is registered and signed in (UC1).
+    CustomerMenu holds the signed-in customer, loaded with Customer.findByEmail(email).
+end note
+customer -> console: Open customer menu
+console -> ui: Open customer menu
+
+customer -> ui: Place order (cash on delivery)
+ui -> cust: placeOrder(String paymentMethod, Clock clock): Order
+cust -> cart: isEmpty()
+cart --> cust: empty: boolean
+
+alt Cart is empty, or the customer has no address (BR-4)
+    cust --> ui: IllegalStateException
+    ui --> customer: Add an item to the cart first.
+else Cart has items
+    note right of cust
+        Reload the cart's restaurant so the owner's
+        latest availability changes count (BR-17).
+    end note
+    cust -> restaurantRepo: findById(cart.restaurantId)
+    restaurantRepo -> db: Read menu items of the restaurant
+    db --> restaurantRepo: Menu item rows
+    restaurantRepo --> cust: Optional<Restaurant>
+    cust -> districtRepo: findByName(restaurant.district)
+    districtRepo --> cust: Optional<District>
+
+    cust -> restaurant: isOpen(clock)
+    restaurant -> hours: isOpen(clock)
+    hours --> restaurant: open: boolean
+    restaurant --> cust: open: boolean
+
+    alt Restaurant is closed (BR-10)
+        cust --> ui: IllegalStateException
+        ui --> customer: The restaurant is closed.
+    else Restaurant is open
+        loop For each line in cart.lines
+            note right of cust: Find the line's item in the restaurant's menu.
+            cust -> menuItem: isAvailable()
+            menuItem --> cust: available: boolean
+        end
+
+        alt An item in the cart is unavailable (BR-17)
+            cust --> ui: IllegalStateException
+            ui --> customer: Remove the unavailable item first.
+        else All items are available
+            loop For each line in cart.lines
+                cust -> orderLine: <<create>> OrderLine
+                note right of orderLine
+                    Copy the item's current name and price from the
+                    reloaded restaurant's menu, and the line's quantity (BR-7).
+                end note
+                cust -> orderLine: getLineTotal()
+                orderLine --> cust: lineTotal: double
+            end
+            note right of cust
+                subtotal = sum of the order lines' totals, so the
+                minimum basket check uses the same current prices
+                as the order.
+            end note
+
+            alt Subtotal is below restaurant.minBasketAmount (BR-11)
+                cust --> ui: IllegalStateException
+                ui --> customer: Subtotal is below the minimum basket.
+            else Subtotal reaches the minimum basket
+                cust -> district: calculateDeliveryFeeTo(customer.address.district)
+                district -> district: getDistanceTo(customer.address.district)
+                note right of district: fee = 15.00 TL + 7.00 TL per started km (BR-12)
+                district --> cust: deliveryFee: double
+
+                cust -> order: <<create>> Order
+                note right of order
+                    Set customerEmail, restaurantId, deliveryAddress,
+                    paymentMethod, lines and deliveryFee;
+                    status PLACED; placedAt from clock.
+                end note
+
+                group Save the order and its lines in one transaction
+                    cust -> orderRepo: save(order)
+                    orderRepo -> db: INSERT into orders and order_lines
+                    db --> orderRepo: New order_number (BR-6, BR-18)
+                    orderRepo --> cust: void
+                end
+
+                cust -> cart: clear()
+                cart --> cust: void
+                cust --> ui: order: Order
+                ui --> customer: Display receipt (order number, PLACED, lines, subtotal, fee, total)
+            end
+        end
+    end
+end
+
+@enduml

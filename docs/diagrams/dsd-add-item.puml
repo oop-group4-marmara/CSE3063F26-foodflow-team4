@@ -1,0 +1,93 @@
+@startuml
+title Manage Cart - Add Item
+
+actor Customer as customer
+boundary ConsoleUI as console
+boundary CustomerMenu as ui
+entity "customer : Customer" as cust
+entity "cart : Cart" as cart
+entity "cartLine : CartLine" as cartLine
+entity "restaurant : Restaurant" as restaurant
+entity "openingHours : OpeningHours" as hours
+entity "menuItem : MenuItem" as menuItem
+participant "restaurantRepository : IRestaurantRepository" as restaurantRepo
+database "SQLite" as db
+
+note over customer, cust
+    Precondition: The customer is registered and signed in (UC1).
+    CustomerMenu holds the signed-in customer, loaded with Customer.findByEmail(email).
+end note
+customer -> console: Open customer menu
+console -> ui: Open customer menu
+
+customer -> ui: Enter restaurant ID, item ID and quantity
+ui -> cust: addItemToCart(String restaurantId, String itemId, int quantity, Clock clock): void
+cust -> restaurantRepo: findById(restaurantId)
+restaurantRepo -> db: Read menu items of the restaurant
+db --> restaurantRepo: Menu item rows
+restaurantRepo --> cust: Optional<Restaurant>
+
+alt Restaurant is missing
+    cust --> ui: IllegalArgumentException
+    ui --> customer: Restaurant not found.
+else Restaurant exists
+    cust -> restaurant: isOpen(clock)
+    restaurant -> hours: isOpen(clock)
+    note right of hours: Looks up today's interval
+    hours --> restaurant: open: boolean
+    restaurant --> cust: open: boolean
+
+    alt Restaurant is closed (BR-10)
+        cust --> ui: IllegalStateException
+        ui --> customer: The restaurant is closed.
+    else Restaurant is open
+        note right of cust: Find the item with itemId in the restaurant's menu.
+        alt Item ID is not in this restaurant's menu
+            cust --> ui: IllegalArgumentException
+            ui --> customer: Menu item not found.
+        else Item exists
+            cust -> menuItem: isAvailable()
+            menuItem --> cust: available: boolean
+            alt Item is unavailable (BR-17)
+                cust --> ui: IllegalStateException
+                ui --> customer: This item is unavailable.
+            else Item is available
+                cust -> cart: addItem(restaurant, menuItem, quantity)
+                alt Quantity is outside 1-20 (BR-1)
+                    cart --> cust: IllegalArgumentException
+                    cust --> ui: IllegalArgumentException
+                    ui --> customer: Quantity must be between 1 and 20.
+                else Cart holds another restaurant's items (BR-2)
+                    cart --> cust: IllegalStateException
+                    cust --> ui: IllegalStateException
+                    ui --> customer: Empty the cart to order from another restaurant.
+                else Cart already has a line for this item (BR-3)
+                    cart -> cartLine: incrementQuantity(quantity)
+                    alt New total quantity is above 20 (BR-1)
+                        cartLine --> cart: IllegalArgumentException
+                        cart --> cust: IllegalArgumentException
+                        cust --> ui: IllegalArgumentException
+                        ui --> customer: Quantity must be between 1 and 20.
+                    else New total quantity is valid
+                        cartLine --> cart: void
+                        cart --> cust: void
+                        cust --> ui: void
+                        ui --> customer: Display updated cart (lines, subtotal, fee, total)
+                    end
+                else No line for this item
+                    cart -> cartLine: <<create>> CartLine
+                    note right of cart
+                        Add the new line. If the cart was empty,
+                        set restaurantId to the restaurant's ID.
+                        The cart lives in memory only.
+                    end note
+                    cart --> cust: void
+                    cust --> ui: void
+                    ui --> customer: Display updated cart (lines, subtotal, fee, total)
+                end
+            end
+        end
+    end
+end
+
+@enduml
