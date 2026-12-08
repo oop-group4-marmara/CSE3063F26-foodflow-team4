@@ -1,0 +1,152 @@
+@startuml dcd-dal
+title Iteration 2 - Data Access Layer DCD
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+hide empty members
+
+  interface ICustomerRepository {
+    +findByEmail(email: String): Optional<Customer>
+    +save(c: Customer): void
+  }
+  interface IOrderRepository {
+    +findById(orderId: int): Optional<Order>
+    +findByRestaurantId(restaurantId: String): List<Order>
+    +findByCustomerEmail(email: String): List<Order>
+    +findWaitingOrders(): List<Order>
+    +save(o: Order): void
+  }
+  interface IRestaurantRepository {
+    +findById(id: String): Optional<Restaurant>
+    +findAll(): List<Restaurant>
+    +save(r: Restaurant): void
+  }
+  interface ICourierRepository {
+    +findById(id: String): Optional<Courier>
+    +findAll(): List<Courier>
+    +save(c: Courier): void
+  }
+  interface IDistrictRepository {
+    +findByName(name: String): Optional<District>
+    +findAllAsMap(): Map<String, District>
+  }
+  class SqliteCustomerRepository {
+    -database: DatabaseManager
+    +SqliteCustomerRepository(database: DatabaseManager)
+    +findByEmail(email: String): Optional<Customer>
+    +save(c: Customer): void
+    +loadAll(): List<Customer>
+    -mapRow(row: ResultSet): Customer
+  }
+  class SqliteOrderRepository {
+    -database: DatabaseManager
+    -customers: ICustomerRepository
+    -restaurants: IRestaurantRepository
+    +SqliteOrderRepository(database: DatabaseManager, customers: ICustomerRepository, restaurants: IRestaurantRepository)
+    +findById(orderId: int): Optional<Order>
+    +findByRestaurantId(restaurantId: String): List<Order>
+    +findByCustomerEmail(email: String): List<Order>
+    +findWaitingOrders(): List<Order>
+    +save(o: Order): void
+    +loadAll(): List<Order>
+    -mapRow(row: ResultSet, connection: Connection): Order
+    -loadLines(orderId: int, connection: Connection): List<OrderLine>
+  }
+  class SqliteRestaurantRepository {
+    -database: DatabaseManager
+    -restaurants: Map<String, Restaurant>
+    +SqliteRestaurantRepository(database: DatabaseManager, restaurants: Map<String, Restaurant>)
+    +findById(id: String): Optional<Restaurant>
+    +findAll(): List<Restaurant>
+    +save(r: Restaurant): void
+    +loadMenuItems(): void
+    -mapRow(row: ResultSet): MenuItem
+  }
+  class SqliteCourierRepository {
+    -database: DatabaseManager
+    +SqliteCourierRepository(database: DatabaseManager)
+    +findById(id: String): Optional<Courier>
+    +findAll(): List<Courier>
+    +save(c: Courier): void
+    -mapRow(row: ResultSet): Courier
+  }
+  class JsonDistrictRepository {
+    -districts: Map<String, District>
+    +JsonDistrictRepository(districts: Map<String, District>)
+    +findByName(name: String): Optional<District>
+    +findAllAsMap(): Map<String, District>
+  }
+  class JsonReferenceDataLoader {
+    -dataDirectory: Path
+    +JsonReferenceDataLoader(dataDirectory: Path)
+    +loadRestaurants(): Map<String, Restaurant>
+    +loadDistricts(): Map<String, District>
+    +loadCouriers(): List<Courier>
+  }
+  class DatabaseManager {
+    -databasePath: Path
+    -schemaPath: Path
+    -initializationConnection: Connection
+    +DatabaseManager(databasePath: Path, schemaPath: Path)
+    +exists(): boolean
+    +openConnection(): Connection
+    +checkIntegrity(): void
+    +initializeSchema(): void
+    +seedReferenceData(restaurants: Map<String, Restaurant>, couriers: List<Courier>): void
+  }
+
+SqliteCustomerRepository ..|> ICustomerRepository
+SqliteOrderRepository ..|> IOrderRepository
+SqliteRestaurantRepository ..|> IRestaurantRepository
+SqliteCourierRepository ..|> ICourierRepository
+JsonDistrictRepository ..|> IDistrictRepository
+SqliteCustomerRepository --> DatabaseManager
+SqliteOrderRepository --> DatabaseManager
+SqliteRestaurantRepository --> DatabaseManager
+SqliteCourierRepository --> DatabaseManager
+SqliteOrderRepository --> ICustomerRepository
+SqliteOrderRepository --> IRestaurantRepository
+
+note bottom of JsonReferenceDataLoader
+  A domain model calls this loader at startup
+  to load the restaurant catalog and district data.
+end note
+
+note bottom of DatabaseManager
+  **Pure Fabrication**
+  DatabaseManager manages JDBC connections and enables foreign keys.
+  On first run, it creates the schema and loads initial data in one transaction.
+  On later runs, it checks integrity, schema and foreign keys before loading.
+  Setup or validation failures stop startup.
+end note
+
+note bottom of IOrderRepository
+  **Protected Variations / DIP**
+  The UI calls domain objects.
+  Domain objects access persistence through repository interfaces.
+  DAL classes implement those interfaces and handle JDBC and SQL.
+end note
+
+note bottom of SqliteOrderRepository
+  save inserts or updates the order and its lines in one transaction.
+  For a new order, SQLite generates the ID and save sets it on the order.
+end note
+
+note bottom of SqliteCustomerRepository
+  **Liskov Substitution (LSP)**
+  Email lookup ignores case and surrounding spaces.
+  A missing customer yields Optional.empty().
+  Customer orders are returned in ascending order number.
+  An unknown restaurant ID yields Optional.empty().
+end note
+
+note bottom of SqliteRestaurantRepository
+  JSON supplies restaurant details, district distances and initial data.
+  SQLite stores menu changes and courier state.
+  Restaurant IDs must exist in the JSON catalog.
+end note
+
+legend bottom
+  UI → Domain ← DAL
+  Repository interfaces live in domain.repositories.
+endlegend
+@enduml
