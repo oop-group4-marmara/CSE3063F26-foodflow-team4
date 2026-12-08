@@ -1,25 +1,24 @@
-@startuml dcd-dal
+@startuml
 title Iteration 2 - Data Access Layer DCD
 skinparam classAttributeIconSize 0
 skinparam shadowing false
 hide empty members
 
+package "edu.marmara.cse3063.foodflow.domain.repositories" {
   interface ICustomerRepository {
-    +saveCustomer(customer: Customer): Customer
-    +findCustomerByEmail(email: String): Optional<Customer>
-    +customerExistsByEmail(email: String): boolean
+    +findByEmail(email: String): Optional<Customer>
+    +save(customer: Customer): void
   }
   interface IOrderRepository {
-    +nextOrderNumber(): long
-    +saveOrder(order: Order): Order
-    +save(order: Order): void
-    +findOrdersByCustomerEmail(email: String): List<Order>
+    +findById(orderId: int): Optional<Order>
+    +findByCustomerEmail(email: String): List<Order>
     +findByRestaurantId(restaurantId: String): List<Order>
     +findWaitingOrders(): List<Order>
+    +save(order: Order): void
   }
   interface IRestaurantRepository {
-    +getAllRestaurants(): ArrayList<Restaurant>
-    +getRestaurantById(id: String): Restaurant
+    +findAll(): List<Restaurant>
+    +findById(id: String): Optional<Restaurant>
     +save(restaurant: Restaurant): void
   }
   interface ICourierRepository {
@@ -28,39 +27,37 @@ hide empty members
     +save(courier: Courier): void
   }
   interface IDistrictRepository {
-    +getDistanceKm(fromDistrict: String, toDistrict: String): double
+    +findByName(name: String): Optional<District>
+    +findAllAsMap(): Map<String, District>
   }
+}
+
+package "edu.marmara.cse3063.foodflow.dal" {
   class SqliteCustomerRepository {
     -database: DatabaseManager
     +SqliteCustomerRepository(database: DatabaseManager)
-    +saveCustomer(customer: Customer): Customer
-    +findCustomerByEmail(email: String): Optional<Customer>
-    +customerExistsByEmail(email: String): boolean
-    +loadAll(): List<Customer>
+    +findByEmail(email: String): Optional<Customer>
+    +save(customer: Customer): void
     -mapRow(row: ResultSet): Customer
   }
   class SqliteOrderRepository {
     -database: DatabaseManager
-    -customers: ICustomerRepository
-    -restaurants: IRestaurantRepository
-    -lastIssuedNumber: long
-    +SqliteOrderRepository(database: DatabaseManager, customers: ICustomerRepository, restaurants: IRestaurantRepository)
-    +nextOrderNumber(): long
-    +saveOrder(order: Order): Order
-    +save(order: Order): void
-    +findOrdersByCustomerEmail(email: String): List<Order>
+    -lastIssuedId: int
+    +SqliteOrderRepository(database: DatabaseManager)
+    +findById(orderId: int): Optional<Order>
+    +findByCustomerEmail(email: String): List<Order>
     +findByRestaurantId(restaurantId: String): List<Order>
     +findWaitingOrders(): List<Order>
-    +loadAll(): List<Order>
+    +save(order: Order): void
     -mapRow(row: ResultSet, connection: Connection): Order
-    -loadLines(orderNumber: long, connection: Connection): ArrayList<OrderLine>
+    -loadLines(orderId: int, connection: Connection): List<OrderLine>
   }
   class SqliteRestaurantRepository {
     -database: DatabaseManager
     -restaurants: Map<String, Restaurant>
     +SqliteRestaurantRepository(database: DatabaseManager, restaurants: Map<String, Restaurant>)
-    +getAllRestaurants(): ArrayList<Restaurant>
-    +getRestaurantById(id: String): Restaurant
+    +findAll(): List<Restaurant>
+    +findById(id: String): Optional<Restaurant>
     +save(restaurant: Restaurant): void
     +loadMenuItems(): void
     -mapRow(row: ResultSet): MenuItem
@@ -76,7 +73,8 @@ hide empty members
   class JsonDistrictRepository {
     -districts: Map<String, District>
     +JsonDistrictRepository(districts: Map<String, District>)
-    +getDistanceKm(fromDistrict: String, toDistrict: String): double
+    +findByName(name: String): Optional<District>
+    +findAllAsMap(): Map<String, District>
   }
   class JsonReferenceDataLoader {
     -dataDirectory: Path
@@ -96,61 +94,50 @@ hide empty members
     +initializeSchema(): void
     +seedReferenceData(restaurants: Map<String, Restaurant>, couriers: List<Courier>): void
   }
+}
 
 SqliteCustomerRepository ..|> ICustomerRepository
 SqliteOrderRepository ..|> IOrderRepository
 SqliteRestaurantRepository ..|> IRestaurantRepository
 SqliteCourierRepository ..|> ICourierRepository
 JsonDistrictRepository ..|> IDistrictRepository
+
 SqliteCustomerRepository --> DatabaseManager
 SqliteOrderRepository --> DatabaseManager
 SqliteRestaurantRepository --> DatabaseManager
 SqliteCourierRepository --> DatabaseManager
-SqliteOrderRepository --> ICustomerRepository
-SqliteOrderRepository --> IRestaurantRepository
 
 note bottom of JsonReferenceDataLoader
-  A domain model calls this loader at startup
-  to load the restaurant catalog and district data.
+  App (composition root in ui) calls this loader at startup
+  to load immutable JSON reference data and seed SQLite.
 end note
 
 note bottom of DatabaseManager
   **Pure Fabrication**
-  DatabaseManager manages JDBC connections and enables foreign keys.
-  On first run, it creates the schema and loads initial data in one transaction.
-  On later runs, it checks integrity, schema and foreign keys before loading.
-  Setup or validation failures stop startup.
+  Manages JDBC connections and enables foreign keys.
+  Creates schema and seeds initial data in one transaction on first run;
+  verifies integrity and foreign keys on restart, aborting on failure (BR-18).
 end note
 
 note bottom of IOrderRepository
   **Protected Variations / DIP**
-  The UI calls domain objects.
-  Domain objects access persistence through repository interfaces.
-  DAL classes implement those interfaces and handle JDBC and SQL.
+  Domain models depend only on repository interfaces.
+  DAL classes implement them using hand-written JDBC PreparedStatements.
 end note
 
 note bottom of SqliteOrderRepository
-  save inserts or updates the order and its lines in one transaction.
-  saveOrder accepts only new orders and returns the saved order.
-  Numbering resumes above the highest saved number and stops at Integer.MAX_VALUE.
+  save inserts or updates the order and its OrderLines in one transaction.
+  Resumes order IDs above max(id) in SQLite.
 end note
 
 note bottom of SqliteCustomerRepository
   **Liskov Substitution (LSP)**
-  Email lookup ignores case and surrounding spaces.
-  A missing customer yields Optional.empty().
-  Customer orders are returned in ascending order number.
-  Restaurant lookup returns a copy or null for an unknown ID.
-end note
-
-note bottom of SqliteRestaurantRepository
-  JSON supplies restaurant details, district distances and initial data.
-  SQLite stores menu changes and courier state.
-  Restaurant IDs must exist in the JSON catalog.
+  Email lookup is case-insensitive and trimmed.
+  Unknown IDs/emails return Optional.empty().
 end note
 
 legend bottom
-  UI → Domain ← DAL
-  Repository interfaces live in domain.repositories.
+  UI -> Domain <- DAL
+  Repository interfaces live in domain.repositories; implementations live in dal.
 endlegend
 @enduml
