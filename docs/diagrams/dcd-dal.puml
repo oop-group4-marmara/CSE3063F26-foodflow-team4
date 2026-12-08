@@ -29,6 +29,11 @@ hide empty members
     +findByName(name: String): Optional<District>
     +findAllAsMap(): Map<String, District>
   }
+  interface IReferenceDataLoader {
+    +loadRestaurants(): Map<String, Restaurant>
+    +loadDistricts(): Map<String, District>
+    +loadCouriers(): List<Courier>
+  }
   class SqliteCustomerRepository {
     -database: DatabaseManager
     +SqliteCustomerRepository(database: DatabaseManager)
@@ -99,6 +104,7 @@ SqliteOrderRepository ..|> IOrderRepository
 SqliteRestaurantRepository ..|> IRestaurantRepository
 SqliteCourierRepository ..|> ICourierRepository
 JsonDistrictRepository ..|> IDistrictRepository
+JsonReferenceDataLoader ..|> IReferenceDataLoader
 SqliteCustomerRepository --> DatabaseManager
 SqliteOrderRepository --> DatabaseManager
 SqliteRestaurantRepository --> DatabaseManager
@@ -107,8 +113,9 @@ SqliteOrderRepository --> ICustomerRepository
 SqliteOrderRepository --> IRestaurantRepository
 
 note bottom of JsonReferenceDataLoader
-  A domain model calls this loader at startup
-  to load the restaurant catalog and district data.
+  Implements IReferenceDataLoader (DIP).
+  Seeder (in domain.models) calls its methods one by one
+  at every startup to load districts, restaurants, and couriers.
 end note
 
 note bottom of DatabaseManager
