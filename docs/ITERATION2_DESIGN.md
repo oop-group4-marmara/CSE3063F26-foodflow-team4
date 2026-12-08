@@ -7,7 +7,7 @@
 
 ### edu.marmara.cse3063.foodflow.domain.models:
 
-Domain entities, value objects, and enums (`Customer`, `Cart`, `Restaurant`, `MenuItem`, `OpeningHours`, `Order`, `OrderLine`, `OrderStatus`, `Courier`, `District`). Encapsulate state, all Iteration 2 business rules (BR-7, BR-10 to BR-17), and internal calls to `domain.repositories` to load and save aggregates.
+Domain entities, value objects, and enums (`Customer`, `Cart`, `CartLine`, `Address`, `Restaurant`, `MenuItem`, `OpeningHours`, `Order`, `OrderLine`, `OrderStatus`, `Courier`, `District`). Encapsulate state, all Iteration 2 business rules (BR-1 to BR-17), and internal calls to `domain.repositories` to load and save aggregates.
 <hr>
 
 ### edu.marmara.cse3063.foodflow.domain.repositories:
@@ -30,18 +30,37 @@ SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonRefer
 ### Customer (owns Cart, PlaceOrder, CancelOrder)
 	- email: String
 	- name: String
-	- district: String
+	- address: Address
 	- cart: Cart
 	+ static setRepositories(ICustomerRepository customerRepo, IRestaurantRepository restaurantRepo, IOrderRepository orderRepo, IDistrictRepository districtRepo): void
 	+ static findByEmail(String email): Optional<Customer>
 	+ addItemToCart(String restaurantId, String itemId, int quantity, Clock clock): void
-	+ placeOrder(Clock clock): Order
+	+ placeOrder(String paymentMethod, Clock clock): Order
 	+ cancelOrder(int orderId): void
 	+ getOrders(): List<Order>
+
+### Cart (owns Active Basket Items & Subtotal)
+	- restaurantId: String
+	- lines: List<CartLine>
+	+ addItem(Restaurant restaurant, MenuItem item, int quantity): void
+	+ getSubtotal(): double
+	+ isEmpty(): boolean
+	+ clear(): void
+
+### CartLine (owns Item Selection & Line Total)
+	- menuItem: MenuItem
+	- quantity: int
+	+ incrementQuantity(int delta): void
+	+ getLineTotal(): double
+
+### Address
+	- street: String
+	- district: String
 
 ### Restaurant (owns Menu Management & Owner Order Processing)
 	- id: String
 	- name: String
+	- cuisine: String
 	- district: String
 	- ownerPin: String
 	- minBasketAmount: double
@@ -89,7 +108,8 @@ SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonRefer
 	- id: int
 	- customerEmail: String
 	- restaurantId: String
-	- deliveryDistrict: String
+	- deliveryAddress: Address
+	- paymentMethod: String
 	- lines: List<OrderLine>
 	- status: OrderStatus
 	- courierId: String
@@ -105,6 +125,14 @@ SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonRefer
 	+ markDelivered(): void
 	+ cancel(): void
 	+ assignCourier(String courierId): void
+	+ getSubtotal(): double
+	+ getTotal(): double
+
+### OrderLine (owns Placement Price Snapshot)
+	- itemName: String
+	- unitPrice: double
+	- quantity: int
+	+ getLineTotal(): double
 
 ### District
 	- name: String
