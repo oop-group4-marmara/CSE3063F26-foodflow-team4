@@ -19,3 +19,4 @@ Undisclosed use is treated as an academic-integrity violation (see the syllabus)
 | 4.12.2026   | Ali Eren      | Claude | Used Claude to turn my design decisions into PlantUML(.puml) for the domain model.                                                                   | Accepted                                                                                                                     |
 | 08.12.2026  | Ahmad | Claude | Used Claude to help translate my use-case and design decisions into four PlantUML SSD diagrams and update the related use cases and business rules.  | Accepted them after verification. |
 | 8.12.2026   | Ali Eren      | Claude | Used Claude to add notes and write the class relations for the domain layer diagram ,changed some of the multiplicities of the relations.            | Accepted| 
+| 08.12.2026 | Travacı | Gemini | Got help writing dcd-ui.puml, design-rationale.md, package-arch.puml. | Refactored and accepted. |

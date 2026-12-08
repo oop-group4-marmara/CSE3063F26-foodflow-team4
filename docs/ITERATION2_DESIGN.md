@@ -27,6 +27,15 @@ SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonRefer
 
 ## Updated Domain Models (`domain.models`)
 
+### Seeder (owns Startup Reference Data Seeding)
+	- static loader: IReferenceDataLoader
+	- static restaurantRepo: IRestaurantRepository
+	- static courierRepo: ICourierRepository
+	+ static setDependencies(IReferenceDataLoader loader, IRestaurantRepository restaurantRepo, ICourierRepository courierRepo): void
+	+ static seed(): void
+
+Seeder.seed() executes on every startup to load districts, restaurants, and couriers one by one via IReferenceDataLoader
+
 ### Customer (owns Cart, PlaceOrder, CancelOrder)
 	- email: String
 	- name: String
@@ -151,6 +160,11 @@ SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonRefer
 ---
 
 ## Repository Interfaces (`domain.repositories`)
+
+### IReferenceDataLoader
+	+ loadRestaurants(): Map<String, Restaurant>
+	+ loadDistricts(): Map<String, District>
+	+ loadCouriers(): List<Courier>
 
 ### ICourierRepository
 	+ findById(String id): Optional<Courier>

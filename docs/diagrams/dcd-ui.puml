@@ -1,0 +1,132 @@
+@startuml
+title FoodFlow — UI Layer Design Class Diagram (Iteration 2)
+
+package "edu.marmara.cse3063.foodflow.ui" {
+
+skinparam linetype ortho
+
+  class App <<Controller>> {
+    + {static} main(args : String[]) : void
+    + {static} parseClock(args : String[]) : Clock
+    - {static} run(clock : Clock) : void
+  }
+
+  class ConsoleUI <<Controller>> {
+    - customerMenu : CustomerMenu
+    - ownerMenu : OwnerMenu
+    - courierMenu : CourierMenu
+    - input : InputHelper
+    - logger : AuditLogger
+    + ConsoleUI(customerMenu : CustomerMenu, ownerMenu : OwnerMenu, courierMenu : CourierMenu, input : InputHelper, logger : AuditLogger)
+    + start() : void
+    - switchRole() : void
+  }
+
+  class CustomerMenu <<Controller>> {
+    - clock : Clock
+    - input : InputHelper
+    - logger : AuditLogger
+    + CustomerMenu(clock : Clock, input : InputHelper, logger : AuditLogger)
+    + show(customerEmail : String) : void
+    - handleBrowseRestaurants() : void
+    - handleAddItemToCart(customer : Customer) : void
+    - handlePlaceOrder(customer : Customer) : void
+    - handleCancelOrder(customer : Customer) : void
+    - handleViewOrderHistory(customer : Customer) : void
+  }
+
+  class OwnerMenu <<Controller>> {
+    - clock : Clock
+    - input : InputHelper
+    - logger : AuditLogger
+    + OwnerMenu(clock : Clock, input : InputHelper, logger : AuditLogger)
+    + show() : void
+    - authenticate() : Optional<Restaurant>
+    - handleManageMenu(restaurant : Restaurant) : void
+    - handleProcessOrders(restaurant : Restaurant) : void
+    - handleAcceptOrder(restaurant : Restaurant, order : Order) : void
+    - handleRejectOrder(restaurant : Restaurant, order : Order) : void
+    - handleMarkOrderReady(restaurant : Restaurant, order : Order) : void
+  }
+
+  class CourierMenu <<Controller>> {
+    - input : InputHelper
+    - logger : AuditLogger
+    + CourierMenu(input : InputHelper, logger : AuditLogger)
+    + show() : void
+    - authenticate() : Optional<Courier>
+    - handleToggleOnlineStatus(courier : Courier) : void
+    - handlePickUpOrder(courier : Courier) : void
+    - handleDeliverOrder(courier : Courier) : void
+    - handleViewActiveJob(courier : Courier) : void
+  }
+
+  class InputHelper {
+    - scanner : Scanner
+    + InputHelper(scanner : Scanner)
+    + readLine(prompt : String) : String
+    + readInt(prompt : String) : int
+    + readDouble(prompt : String) : double
+  }
+
+  class AuditLogger {
+    - logFilePath : Path
+    + AuditLogger(logFilePath : Path)
+    + logOperation(actor : String, action : String, detail : String) : void
+    + logRefusal(actor : String, action : String, reason : String) : void
+  }
+}
+
+package "edu.marmara.cse3063.foodflow.domain.models" {
+  class Seeder
+  class Customer
+  class Restaurant
+  class Order
+  class Courier
+}
+
+' Startup & UI composition
+App ..> Seeder : calls seed() at startup
+App ..> ConsoleUI : <<create>>
+App ..> CustomerMenu : <<create>>
+App ..> OwnerMenu : <<create>>
+App ..> CourierMenu : <<create>>
+App ..> InputHelper : <<create>>
+App ..> AuditLogger : <<create>>
+
+ConsoleUI *-- CustomerMenu
+ConsoleUI *-- OwnerMenu
+ConsoleUI *-- CourierMenu
+ConsoleUI --> InputHelper
+ConsoleUI --> AuditLogger
+
+CustomerMenu --> InputHelper
+CustomerMenu --> AuditLogger
+OwnerMenu --> InputHelper
+OwnerMenu --> AuditLogger
+CourierMenu --> InputHelper
+CourierMenu --> AuditLogger
+
+CustomerMenu ..> Customer : invokes domain rules &\nreads getters
+CustomerMenu ..> Restaurant
+CustomerMenu ..> Order
+
+OwnerMenu ..> Restaurant : invokes domain rules &\nreads getters
+OwnerMenu ..> Order
+OwnerMenu ..> Courier
+
+CourierMenu ..> Courier : invokes domain rules &\nreads getters
+CourierMenu ..> Order
+
+note top of ConsoleUI
+  GRASP Controller
+  each Menu coordinates console I/O for one actor
+  without containing business rules or SQL.
+end note
+
+note right of CustomerMenu
+  UI classes depend solely on domain.models.
+  Domain models handle persistence internally via
+  domain.repositories; UI has zero relation to DAL.
+end note
+@enduml
