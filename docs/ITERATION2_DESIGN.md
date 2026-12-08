@@ -2,12 +2,12 @@
 
 ### edu.marmara.cse3063.foodflow.ui:
 
-`App` (composition root) and console menus (`ConsoleUI`, `CustomerMenu`, `OwnerMenu`, `CourierMenu`). Depends only on `domain` (`domain.models`, `domain.repositories`). Loads aggregates via `domain.repositories`, invokes domain methods on models, and saves changes back via `domain.repositories`.
+`App` (composition root) and console menus (`ConsoleUI`, `CustomerMenu`, `OwnerMenu`, `CourierMenu`). Depends only on `domain.models` (except `App`, which wires `dal` repositories into `domain.models` at startup). Menus (UI) never access `domain.repositories` directly; they invoke methods on `domain.models`, which handle persistence internally.
 <hr>
 
 ### edu.marmara.cse3063.foodflow.domain.models:
 
-Domain entities, value objects, and enums (`Customer`, `Cart`, `Restaurant`, `MenuItem`, `OpeningHours`, `Order`, `OrderLine`, `OrderStatus`, `Courier`, `District`). Encapsulate both state and all Iteration 2 business rules (BR-7, BR-10 to BR-17).
+Domain entities, value objects, and enums (`Customer`, `Cart`, `CartLine`, `Address`, `Restaurant`, `MenuItem`, `OpeningHours`, `Order`, `OrderLine`, `OrderStatus`, `Courier`, `District`). Encapsulate state, all Iteration 2 business rules (BR-1 to BR-17), and internal calls to `domain.repositories` to load and save aggregates.
 <hr>
 
 ### edu.marmara.cse3063.foodflow.domain.repositories:
@@ -30,28 +30,53 @@ SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonRefer
 ### Customer (owns Cart, PlaceOrder, CancelOrder)
 	- email: String
 	- name: String
-	- district: String
+	- address: Address
 	- cart: Cart
-	+ addItemToCart(Restaurant restaurant, String itemId, int quantity, Clock clock): void
-	+ placeOrder(Restaurant restaurant, District restaurantDistrict, Clock clock): Order
-	+ cancelOrder(Order order): void
+	+ static setRepositories(ICustomerRepository customerRepo, IRestaurantRepository restaurantRepo, IOrderRepository orderRepo, IDistrictRepository districtRepo): void
+	+ static findByEmail(String email): Optional<Customer>
+	+ addItemToCart(String restaurantId, String itemId, int quantity, Clock clock): void
+	+ placeOrder(String paymentMethod, Clock clock): Order
+	+ cancelOrder(int orderId): void
+	+ getOrders(): List<Order>
+
+### Cart (owns Active Basket Items & Subtotal)
+	- restaurantId: String
+	- lines: List<CartLine>
+	+ addItem(Restaurant restaurant, MenuItem item, int quantity): void
+	+ getSubtotal(): double
+	+ isEmpty(): boolean
+	+ clear(): void
+
+### CartLine (owns Item Selection & Line Total)
+	- menuItem: MenuItem
+	- quantity: int
+	+ incrementQuantity(int delta): void
+	+ getLineTotal(): double
+
+### Address
+	- street: String
+	- district: String
 
 ### Restaurant (owns Menu Management & Owner Order Processing)
 	- id: String
 	- name: String
+	- cuisine: String
 	- district: String
 	- ownerPin: String
 	- minBasketAmount: double
 	- openingHours: OpeningHours
 	- menu: List<MenuItem>
-	+ authenticateOwner(String pin): boolean
+	+ static setRepositories(IRestaurantRepository restaurantRepo, IOrderRepository orderRepo, ICourierRepository courierRepo, IDistrictRepository districtRepo): void
+	+ static findAll(): List<Restaurant>
+	+ static authenticateOwner(String restaurantId, String pin): Optional<Restaurant>
 	+ isOpen(Clock clock): boolean
 	+ addMenuItem(String name, String category, double price): MenuItem
 	+ updateItemPrice(String itemId, double newPrice): void
 	+ setItemAvailability(String itemId, boolean available): void
-	+ acceptOrder(Order order, int preparationMinutes, List<Courier> allCouriers, Map<String, District> districts, Clock clock): Optional<Courier>
-	+ rejectOrder(Order order, String reason): void
-	+ markOrderAsReady(Order order): void
+	+ acceptOrder(int orderId, int preparationMinutes, Clock clock): Optional<Courier>
+	+ rejectOrder(int orderId, String reason): void
+	+ markOrderAsReady(int orderId): void
+	+ getOrders(): List<Order>
 
 ### MenuItem (owns Item Price & Availability State)
 	- id: String
@@ -70,18 +95,21 @@ SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonRefer
 	- pin: String
 	- online: boolean
 	- activeOrderId: Optional<Integer>
-	+ authenticate(String pin): boolean
-	+ setOnlineStatus(boolean online, List<Order> waitingOrders): Optional<Order>
-	+ pickUpOrder(Order order): void
-	+ deliverOrder(Order order, List<Order> waitingOrders): Optional<Order>
-	+ assignTo(Order order): void
-	+ static assignBestCourier(Order order, String restaurantDistrict, List<Courier> allCouriers, Map<String, District> districts): Optional<Courier>
+	+ static setRepositories(ICourierRepository courierRepo, IOrderRepository orderRepo, IDistrictRepository districtRepo): void
+	+ static authenticate(String courierId, String pin): Optional<Courier>
+	+ setOnlineStatus(boolean online): Optional<Order>
+	+ pickUpOrder(int orderId): void
+	+ deliverOrder(int orderId): Optional<Order>
+	+ getAssignedTo(Order order): void
+	+ getActiveJob(): Optional<Order>
+	+ static assignBestCourier(int orderId, String restaurantDistrict): Optional<Courier>
 
 ### Order (owns State Machine, Price Snapshot & Fee Calculation)
 	- id: int
 	- customerEmail: String
 	- restaurantId: String
-	- deliveryDistrict: String
+	- deliveryAddress: Address
+	- paymentMethod: String
 	- lines: List<OrderLine>
 	- status: OrderStatus
 	- courierId: String
@@ -97,6 +125,14 @@ SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonRefer
 	+ markDelivered(): void
 	+ cancel(): void
 	+ assignCourier(String courierId): void
+	+ getSubtotal(): double
+	+ getTotal(): double
+
+### OrderLine (owns Placement Price Snapshot)
+	- itemName: String
+	- unitPrice: double
+	- quantity: int
+	+ getLineTotal(): double
 
 ### District
 	- name: String
@@ -124,7 +160,6 @@ SQLite JDBC implementations (`Sqlite*Repository`), `DatabaseManager`, `JsonRefer
 ### IDistrictRepository
 	+ findByName(String name): Optional<District>
 	+ findAllAsMap(): Map<String, District>
-	+ getDistanceKm(String fromDistrict, String toDistrict): double
 
 ### IOrderRepository
 	+ findById(int orderId): Optional<Order>
