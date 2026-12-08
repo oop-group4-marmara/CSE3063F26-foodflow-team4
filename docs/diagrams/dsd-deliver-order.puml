@@ -1,0 +1,85 @@
+@startuml
+title Courier Delivery - Deliver Order
+
+actor "Courier" as CourierActor
+boundary "console : ConsoleUI" as console
+boundary "menu : CourierMenu" as menu
+entity "courier : Courier" as courier
+entity "activeOrder : Order" as activeOrder
+entity "nextOrder : Order" as nextOrder
+participant "orderRepository : IOrderRepository" as orderRepo
+participant "courierRepository : ICourierRepository" as courierRepo
+database "db : SQLite" as db
+
+CourierActor -> console: Open courier operations
+console -> menu: Open courier menu
+
+alt No authenticated courier session
+    menu --> CourierActor: Please log in to deliver an order.
+else Authenticated courier could not be found
+    menu --> CourierActor: Courier not found.
+else Authenticated courier is available
+    loop While the courier continues
+        CourierActor -> menu: Confirm delivery of the active order
+        menu -> courier: deliverOrder(): Optional<Order>
+        alt Courier has no active order
+            courier --> menu: IllegalStateException
+            menu --> CourierActor: No active order to deliver.
+        else Courier has an activeOrderId
+            courier -> orderRepo: findById(activeOrderId)
+            orderRepo -> db: Read order and order lines by ID
+            db --> orderRepo: Order data, if found
+            orderRepo --> courier: Optional<Order>
+
+            alt Order could not be found
+                courier --> menu: IllegalStateException
+                menu --> CourierActor: The active order could not be found.
+            else Order is unassigned or assigned to another courier (BR-16)
+                courier --> menu: IllegalStateException
+                menu --> CourierActor: Only the assigned courier can deliver this order.
+            else Order is assigned to this courier
+                courier -> activeOrder: markDelivered()
+                alt Order is not PICKED_UP (BR-14)
+                    activeOrder --> courier: IllegalStateException
+                    courier --> menu: IllegalStateException
+                    menu --> CourierActor: Only picked-up orders can be delivered.
+                else Order is PICKED_UP
+                    note right of activeOrder: Set status to DELIVERED.
+                    activeOrder --> courier: void
+                    note right of courier
+                        Clear activeOrderId and set the courier's district
+                        to the delivered order's delivery district (BR-15).
+                    end note
+                    courier -> orderRepo: save(activeOrder)
+                    orderRepo -> db: Update the delivered order's status
+                    db --> orderRepo: Update completed
+                    orderRepo --> courier: void
+
+                    courier -> orderRepo: findWaitingOrders()
+                    orderRepo -> db: Read unassigned waiting orders
+                    db --> orderRepo: Matching rows
+                    orderRepo --> courier: waitingOrders (List<Order>)
+                    opt At least one order is waiting (BR-15)
+                        note right of courier: Select the order with the earliest acceptedAt as nextOrder.
+                        courier -> courier: assignTo(nextOrder)
+                        courier -> nextOrder: assignCourier(courierId)
+                        nextOrder --> courier: void
+                        note right of courier: Set activeOrderId to the next order's ID.
+                        courier -> orderRepo: save(nextOrder)
+                        orderRepo -> db: Update the next order's courier_id
+                        db --> orderRepo: Update completed
+                        orderRepo --> courier: void
+                    end
+                    courier -> courierRepo: save(this)
+                    courierRepo -> db: Update district and active_order_id
+                    db --> courierRepo: Update completed
+                    courierRepo --> courier: void
+                    courier --> menu: Optional<Order> (nextOrder if assigned, empty otherwise)
+                    menu --> CourierActor: Confirm delivery and show any new assignment.
+                end
+            end
+        end
+    end
+end
+
+@enduml

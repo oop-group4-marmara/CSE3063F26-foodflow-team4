@@ -1,35 +1,59 @@
 @startuml
-' Iteration 1 domain model (conceptual: concepts, attributes, associations; no methods)
+' Iteration 2 domain model (D3)
+' Conceptual: concepts, attributes, associations; no operations, no Java types, no software classes.
+' Attribute names use the brief's vocabulary so they match the glossary and, later, the code.
 hide circle
 hide empty methods
 skinparam classAttributeIconSize 0
 
+' ---------- Places and distances ----------
+class District {
+  name {unique}
+}
+
+class Distance {
+  km
+}
+
+class Address <<value object>> {
+  street
+}
+
+' ---------- Restaurant side ----------
 class Restaurant {
+  id {unique}
   name
   cuisine
-  city
-  district
-  deliveryFee
+  minimumBasket
+}
+
+class OpeningHours {
+  dayOfWeek
+  openingTime
+  closingTime
+}
+
+class Owner {
+  pin
 }
 
 class MenuItem {
+  id {unique}
   name
   category
   price
+  isAvailable
 }
 
+' ---------- Customer side ----------
 class Customer {
   name
   email {unique}
 }
 
-class Address <<value object>> {
-  district
-  street
-}
-
 class Cart {
   /subtotal
+  /deliveryFee
   /total
 }
 
@@ -38,39 +62,123 @@ class CartLine {
   /lineTotal
 }
 
+' ---------- Orders ----------
 class Order {
   orderNumber {unique}
-  status
+  status : OrderStatus
   paymentMethod
-  subtotal
-  total
+  placedAt
+  /subtotal
+  deliveryFee
+  /total
+  preparationTime
+  acceptedAt
+  rejectionReason
 }
 
 class OrderLine {
   itemName
   unitPrice
   quantity
-  lineTotal
+  /lineTotal
 }
 
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  READY
+  PICKED_UP
+  DELIVERED
+  REJECTED
+  CANCELLED
+}
+
+' ---------- Couriers ----------
+class Courier {
+  id {unique}
+  name
+  pin
+  isOnline
+}
+
+' ---------- Associations ----------
+Distance "0..*" -- "2" District : connects >
+Restaurant "0..*" -- "1" District : is located in >
+Address "0..*" -- "1" District : lies in >
+Courier "0..*" -- "1" District : is currently in >
+
+Owner "1" -- "1" Restaurant : manages >
+Restaurant "1" *-- "0..7" OpeningHours : is open during >
 Restaurant "1" -- "0..*" MenuItem : offers >
+
 Customer "1" *-- "1" Cart : maintains >
-Customer "0..*" -- "1" Address : registers >
+Customer "0..1" -- "0..1" Address : registers >
 Cart "0..*" -- "0..1" Restaurant : selects >
 Cart "1" *-- "0..*" CartLine : contains >
 CartLine "0..*" -- "1" MenuItem : refers to >
+
 Customer "1" -- "0..*" Order : places >
 Restaurant "1" -- "0..*" Order : receives >
-Order "0..*" -- "1" Address : ships to >
+Order "0..1" -- "1" Address : ships to >
 Order "1" *-- "1..*" OrderLine : records >
+Order "0..*" -- "0..1" Courier : is delivered by >
 
+' ---------- Visible constraints ----------
+note right of Distance
+  Symmetric; one per pair of districts.
+  Inside one district: sameDistrictKm = 2.0 (BR-12)
+end note
+
+note right of Owner
+  Identified by the restaurant id and the PIN.
+  The data gives an owner no other attributes.
+end note
+
+note bottom of OrderLine
+  Copies name and price at placement;
+  no link to the live MenuItem (BR-7, BR-17)
+end note
+
+note right of Address
+  Value object: an order keeps its own
+  copy of the delivery address (BR-7)
+end note
+
+note right of Courier
+  At most one active job: an assigned
+  order not yet DELIVERED (BR-16)
+end note
+
+note bottom of OrderStatus
+  PLACED -> ACCEPTED -> READY -> PICKED_UP -> DELIVERED
+  PLACED -> REJECTED,  PLACED -> CANCELLED
+  REJECTED, CANCELLED, DELIVERED are final (BR-14)
+end note
+
+' ---------- Business rules ----------
 ' BR-1: MenuItem.price is positive. CartLine.quantity is a whole number in 1..20.
 ' BR-2: A non-empty cart uses one restaurant. An empty cart has no restaurant.
 ' BR-3: A cart has at most one line per item. Adding again increases its quantity.
 ' BR-4: Placing an order requires a non-empty cart and a delivery address.
-' BR-5: Subtotal sums line totals. Total is subtotal plus delivery fee.
+' BR-5: Subtotal sums line totals. Total is subtotal plus delivery fee (fee computed by BR-12).
 ' BR-6: Order numbers are unique and increasing within one application run.
 ' BR-7: Capture item names, unit prices, quantities, fee and address at placement.
-' A successful placement clears the cart. The receipt is generated from the order.
+'       A successful placement clears the cart. The receipt is generated from the order.
 ' BR-8: Customer.email contains "@" and is unique among customers.
+' BR-10: A restaurant accepts carts and orders only within its OpeningHours for the current day.
+'        A day with no OpeningHours is closed. closingTime < openingTime runs past midnight.
+' BR-11: Order subtotal >= Restaurant.minimumBasket.
+' BR-12: deliveryFee = 15.00 TL + 7.00 TL per started km of the Distance between the
+'        restaurant's district and the delivery district; fixed at placement.
+' BR-13: Accept a PLACED order with a preparationTime of 5..90 minutes, or reject it with a
+'        rejectionReason. The customer may cancel only while PLACED.
+' BR-14: Order status transitions (see note on OrderStatus).
+' BR-15: On ACCEPTED, assign the nearest online courier without a job (courier's current
+'        district -> restaurant's district; tie -> lowest courier id). Otherwise the order waits;
+'        waiting orders are assigned in acceptedAt order when a courier becomes free.
+'        After delivery, the courier is in the delivery district.
+' BR-16: At most one active job per courier; only the assigned courier picks up (requires READY)
+'        and delivers; a courier with a job cannot go offline.
+' BR-17: Unavailable items cannot be added to a cart; placing is refused while the cart holds one.
+' BR-18: Customers, orders, menus and couriers are persisted and restored at start-up.
 @enduml
