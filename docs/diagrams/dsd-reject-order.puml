@@ -1,0 +1,47 @@
+@startuml
+title Process Order - Reject Order
+
+actor "Restaurant Owner" as Owner
+boundary OwnerMenu as ui
+entity "restaurant : Restaurant" as restaurant
+entity "order : Order" as order
+participant "orderRepository : IOrderRepository" as orderRepo
+database SQLite as db
+
+Owner -> ui: Select a displayed order and enter a rejection reason
+ui -> restaurant: rejectOrder(int orderId, String reason): void
+restaurant -> orderRepo: findById(orderId)
+orderRepo -> db: Read order and order lines by ID
+db --> orderRepo: Order data, if found
+orderRepo --> restaurant: Optional<Order>
+
+alt Order is missing
+    restaurant --> ui: IllegalStateException
+    ui --> Owner: This order cannot be rejected.
+else Order belongs to another restaurant
+    restaurant --> ui: IllegalStateException
+    ui --> Owner: This order cannot be rejected.
+else Order belongs to this restaurant
+    restaurant -> order: reject(reason)
+    alt Rejection reason is blank (BR-13)
+        order --> restaurant: IllegalArgumentException
+        restaurant --> ui: IllegalArgumentException
+        ui --> Owner: Enter a reason for rejecting the order.
+    else Order is no longer PLACED (BR-14)
+        order --> restaurant: IllegalStateException
+        restaurant --> ui: IllegalStateException
+        ui --> Owner: This order cannot be rejected.
+    else Order is PLACED and reason is nonblank
+        note right of order: Set status to REJECTED and record the rejection reason.
+        order --> restaurant: void
+        restaurant -> orderRepo: save(order)
+        orderRepo -> db: Update status and rejection reason for this order
+        db --> orderRepo: Update completed
+        orderRepo --> restaurant: void
+        restaurant --> ui: void
+        note right of ui: Remove the rejected order from the displayed list.
+        ui --> Owner: Order rejected. Display updated placed orders.
+    end
+end
+
+@enduml
