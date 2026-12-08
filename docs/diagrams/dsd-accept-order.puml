@@ -1,0 +1,90 @@
+@startuml
+title Process Order - Accept Order
+
+actor "Restaurant Owner" as Owner
+boundary OwnerMenu as ui
+entity "restaurant : Restaurant" as restaurant
+entity "order : Order" as order
+participant "Courier (class)" as courierType
+entity "assignedCourier : Courier" as courier
+participant "orderRepository : IOrderRepository" as orderRepo
+participant "courierRepository : ICourierRepository" as courierRepo
+participant "districtRepository : IDistrictRepository" as districtRepo
+database SQLite as db
+
+note over Owner, restaurant
+    Precondition: The owner is authenticated for this restaurant
+    and is viewing its placed orders.
+end note
+
+Owner -> ui: Select a displayed order and enter preparation time
+ui -> restaurant: acceptOrder(int orderId, int preparationMinutes, Clock clock): Optional<Courier>
+restaurant -> orderRepo: findById(orderId)
+orderRepo -> db: Read order and order lines by ID
+db --> orderRepo: Order data, if found
+orderRepo --> restaurant: Optional<Order>
+
+alt Order is missing
+    restaurant --> ui: IllegalStateException
+    ui --> Owner: This order cannot be accepted.
+else Order belongs to another restaurant
+    restaurant --> ui: IllegalStateException
+    ui --> Owner: This order cannot be accepted.
+else Order belongs to this restaurant
+    restaurant -> order: accept(preparationMinutes, clock)
+    alt Preparation time is outside 5-90 minutes (BR-13)
+        order --> restaurant: IllegalArgumentException
+        restaurant --> ui: IllegalArgumentException
+        ui --> Owner: Preparation time must be between 5 and 90 minutes.
+    else Order is no longer PLACED (BR-14)
+        order --> restaurant: IllegalStateException
+        restaurant --> ui: IllegalStateException
+        ui --> Owner: This order cannot be accepted.
+    else Order is PLACED and preparation time is valid
+        note right of order
+            Set status to ACCEPTED, record preparationMinutes
+            and set acceptedAt from clock.
+        end note
+        order --> restaurant: void
+
+        restaurant -> courierRepo: findAll()
+        courierRepo -> db: Read couriers
+        db --> courierRepo: Courier rows
+        courierRepo --> restaurant: allCouriers (List<Courier>)
+        restaurant -> districtRepo: findAllAsMap()
+        districtRepo --> restaurant: districts (Map<String, District>)
+        restaurant -> courierType: assignBestCourier(order, restaurantDistrict,\nallCouriers, districts)
+        note over courierType
+            Choose the nearest online courier with no active order (BR-15).
+            Measure distance from courier to restaurant. Break ties by lowest courier ID.
+        end note
+        alt Eligible courier found
+            courierType -> courier: assignTo(order)
+            courier -> order: assignCourier(courierId)
+            order --> courier: void
+            note right of courier: Set activeOrderId to the order's ID.
+            courier --> courierType: void
+            courierType --> restaurant: Optional containing assignedCourier
+        else No eligible courier
+            courierType --> restaurant: Empty Optional
+        end
+
+        group Save acceptance and any assignment in one transaction
+            restaurant -> orderRepo: save(order)
+            orderRepo -> db: Update status, preparation time, acceptedAt and courier ID
+            db --> orderRepo: Update completed
+            orderRepo --> restaurant: void
+            opt Courier was assigned
+                restaurant -> courierRepo: save(assignedCourier)
+                courierRepo -> db: Update active order ID
+                db --> courierRepo: Update completed
+                courierRepo --> restaurant: void
+            end
+        end
+        restaurant --> ui: Optional<Courier> (assigned courier, empty if waiting)
+        note right of ui: Remove the accepted order from the displayed list.
+        ui --> Owner: Order accepted. Display updated placed orders.
+    end
+end
+
+@enduml
