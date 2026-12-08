@@ -18,15 +18,14 @@ loop While owner has no authenticated restaurant and wants to log in
     ui -> restaurantClass: static authenticateOwner(String restaurantId, String pin): Optional<Restaurant>
     restaurantClass -> repo: findById(restaurantId)
     opt Restaurant exists in reference data
-        repo -> db: Read menu items by restaurant ID
-        db --> repo: Menu item rows
+        repo -> db: Find restaurant with restaurantId to confirm
+        db --> repo
     end
-    repo --> restaurantClass: Optional<Restaurant>
+    repo --> restaurantClass
     alt Restaurant is found
         note right of restaurantClass: Compare the supplied PIN with the loaded restaurant's owner PIN.
         alt PIN matches
-            restaurantClass --> ui: Optional containing restaurant
-            note right of ui: Keep restaurant in the owner's session.
+            restaurantClass --> ui
             ui --> owner: Login successful
         else PIN is invalid
             restaurantClass --> ui: Empty Optional
