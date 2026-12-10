@@ -2,54 +2,104 @@ package edu.marmara.cse3063.foodflow.infrastructure.repositories;
 
 import edu.marmara.cse3063.foodflow.domain.models.Address;
 import edu.marmara.cse3063.foodflow.domain.models.Customer;
+import edu.marmara.cse3063.foodflow.domain.models.MenuItem;
 import edu.marmara.cse3063.foodflow.domain.models.Order;
-import edu.marmara.cse3063.foodflow.domain.models.OrderLine;
+import edu.marmara.cse3063.foodflow.domain.models.OrderStatus;
+import edu.marmara.cse3063.foodflow.domain.models.PaymentMethod;
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class InMemoryOrderRepositoryTest
 {
-    private static Order orderWithNumber(long number) throws Exception
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T10:00:00Z"), ZoneOffset.UTC);
+    private final InMemoryOrderRepository repository = new InMemoryOrderRepository();
+    private final Customer customer = new Customer("Alice", "alice@example.com", new Address("Moda", "Main Street"));
+
+    @BeforeEach
+    void setUp()
     {
-        Customer customer = new Customer("Alice", "alice@example.com", new Address("Kadıköy", "Moda Street"));
-        Restaurant restaurant = new Restaurant("R01", "Kebapçı Mehmet", "Turkish", null, "Kadıköy", 30.0);
-        return new Order(number, customer, restaurant, customer.getAddress(),
-                new ArrayList<>(List.of(new OrderLine("Ayran", 25.0, 1))));
+        var menu = new ArrayList<>(List.of(new MenuItem("M1", "Soup", "Starter", 40)));
+        var restaurants = new TestRestaurantRepository(
+                new Restaurant("R01", "Cafe One", "Turkish", null, "Moda", 20, menu),
+                new Restaurant("R02", "Cafe Two", "Turkish", null, "Moda", 20, menu));
+        Customer.setRepositories(new InMemoryCustomerRepository(), restaurants, repository, id -> Optional.empty());
+    }
+
+    private Order place(String restaurantId)
+    {
+        customer.addItemToCart(restaurantId, "M1", 1, CLOCK);
+        return customer.placeOrder(PaymentMethod.CASH_ON_DELIVERY.name(), CLOCK);
+    }
+
+    private static List<Long> numbers(List<Order> orders)
+    {
+        return orders.stream().map(Order::getOrderNumber).toList();
     }
 
     @Test
-    void issuesIncreasingNumbersStartingAtOne()
+    void firstSaveAssignsTheIdAndLaterSavesUpdateTheSameOrder()
     {
-        InMemoryOrderRepository repository = new InMemoryOrderRepository();
+        Order first = place("R01");
+        Order second = place("R02");
+        assertEquals(1, first.getOrderNumber());
+        assertEquals(2, second.getOrderNumber());
 
-        assertEquals(1, repository.nextOrderNumber());
-        assertEquals(2, repository.nextOrderNumber());
-        assertEquals(3, repository.nextOrderNumber());
+        first.cancel();
+        assertEquals(OrderStatus.PLACED, repository.findById(1).orElseThrow().getStatus());
+        repository.save(first);
+        assertEquals(OrderStatus.CANCELLED, repository.findById(1).orElseThrow().getStatus());
+        assertEquals(List.of(1L, 2L), numbers(repository.findByCustomerEmail(" ALICE@example.com ")));
+        assertEquals(List.of(2L), numbers(repository.findByRestaurantId("R02")));
+        assertTrue(repository.findById(3).isEmpty());
+        assertTrue(repository.findByRestaurantId("unknown").isEmpty());
     }
 
     @Test
-    void savesAnOrderWithAnIssuedNumber() throws Exception
+    void staleUpdateCannotOverwriteASavedCancellation()
     {
-        InMemoryOrderRepository repository = new InMemoryOrderRepository();
-        Order order = orderWithNumber(repository.nextOrderNumber());
-
-        assertSame(order, repository.saveOrder(order));
+        Order placed = place("R01");
+        Order otherCopy = repository.findById(1).orElseThrow();
+        placed.cancel();
+        repository.save(placed);
+        otherCopy.accept(15, CLOCK);
+        assertThrows(IllegalStateException.class, () -> repository.save(otherCopy));
+        assertEquals(OrderStatus.CANCELLED, repository.findById(1).orElseThrow().getStatus());
     }
 
     @Test
-    void refusesNumbersThatWereNotIssuedOrAreReused() throws Exception
+    void waitingOrdersIncludeOnlyUnassignedAcceptedOrReadyOrdersInAcceptanceOrder()
     {
-        InMemoryOrderRepository repository = new InMemoryOrderRepository();
-        assertThrows(IllegalStateException.class, () -> repository.saveOrder(orderWithNumber(1)));
+        Order later = place("R01");
+        Order earlier = place("R02");
+        Order assigned = place("R02");
+        place("R01");
+        Order cancelled = place("R01");
+        cancelled.cancel();
+        repository.save(cancelled);
 
-        long issued = repository.nextOrderNumber();
-        repository.saveOrder(orderWithNumber(issued));
-        assertThrows(IllegalStateException.class, () -> repository.saveOrder(orderWithNumber(issued)));
-        assertThrows(IllegalStateException.class, () -> repository.saveOrder(orderWithNumber(0)));
+        later.accept(15, Clock.offset(CLOCK, Duration.ofMinutes(5)));
+        repository.save(later);
+        earlier.accept(10, CLOCK);
+        earlier.markReady();
+        repository.save(earlier);
+        assigned.accept(20, CLOCK);
+        assigned.assignCourier("C1");
+        repository.save(assigned);
+        assertEquals(List.of(2L, 1L), numbers(repository.findWaitingOrders()));
+
+        earlier.assignCourier("C2");
+        repository.save(earlier);
+        assertEquals(List.of(1L), numbers(repository.findWaitingOrders()));
     }
 }
