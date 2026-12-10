@@ -1,24 +1,21 @@
 package edu.marmara.cse3063.foodflow.ui;
 
-import edu.marmara.cse3063.foodflow.application.dtos.CustomerDto;
-import edu.marmara.cse3063.foodflow.application.interfaces.ICustomerService;
+import edu.marmara.cse3063.foodflow.domain.models.Customer;
 
 import java.io.PrintStream;
 import java.util.OptionalInt;
 
 final class CustomerMenu
 {
-    private final ICustomerService customerService;
     private final RestaurantMenu restaurantMenu;
     private final CartMenu cartMenu;
     private final OrderMenu orderMenu;
     private final ConsoleInput input;
     private final PrintStream output;
 
-    CustomerMenu(ICustomerService customerService, RestaurantMenu restaurantMenu, CartMenu cartMenu,
+    CustomerMenu(RestaurantMenu restaurantMenu, CartMenu cartMenu,
                  OrderMenu orderMenu, ConsoleInput input, PrintStream output)
     {
-        this.customerService = customerService;
         this.restaurantMenu = restaurantMenu;
         this.cartMenu = cartMenu;
         this.orderMenu = orderMenu;
@@ -26,7 +23,7 @@ final class CustomerMenu
         this.output = output;
     }
 
-    boolean show(CustomerDto customer)
+    boolean show(Customer customer, ConsoleUI ui)
     {
         output.println("================================");
         output.println("            FOODFLOW");
@@ -51,7 +48,7 @@ final class CustomerMenu
             orderMenu.showOrders(customer);
             return true;
         }
-        customerService.logout();
+        ui.showChangeCustomerMenu(); //There was no method for logout in the DCDs. I think there should be a method for this.
         return true;
     }
 }
