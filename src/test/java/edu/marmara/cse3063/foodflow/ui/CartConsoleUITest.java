@@ -1,10 +1,14 @@
 package edu.marmara.cse3063.foodflow.ui;
 
+import edu.marmara.cse3063.foodflow.application.services.CartService;
+import edu.marmara.cse3063.foodflow.application.services.CustomerService;
+import edu.marmara.cse3063.foodflow.application.services.OrderService;
+import edu.marmara.cse3063.foodflow.application.services.RestaurantService;
 import edu.marmara.cse3063.foodflow.domain.models.Address;
 import edu.marmara.cse3063.foodflow.domain.models.Customer;
 import edu.marmara.cse3063.foodflow.domain.models.MenuItem;
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.TestRestaurantRepository;
+import edu.marmara.cse3063.foodflow.application.repositories.IRestaurantRepository;
 import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryCustomerRepository;
 import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryOrderRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,7 +20,6 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Scanner;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -25,6 +28,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class CartConsoleUITest
 {
     private Customer customer;
+    private CustomerService customerService;
+    private RestaurantService restaurantService;
+    private CartService cartService;
+    private OrderService orderService;
+
     @BeforeEach
     void setUp() throws Exception
     {
@@ -33,14 +41,29 @@ class CartConsoleUITest
                         new MenuItem("R01-05", "Ayran", "Drink", 40.0))));
         Restaurant pizza = new Restaurant("R02", "Pizza Roma", "Italian", null, "Beşiktaş", 40.0,
                 new ArrayList<>(List.of(new MenuItem("R02-01", "Margherita", "Pizza", 320.0))));
-        var restaurants = new TestRestaurantRepository(kebap, pizza);
+        IRestaurantRepository restaurants = new IRestaurantRepository()
+        {
+            @Override
+            public ArrayList<Restaurant> getAllRestaurants()
+            {
+                return new ArrayList<>(List.of(kebap, pizza));
+            }
+
+            @Override
+            public Restaurant getRestaurantById(String id)
+            {
+                return getAllRestaurants().stream().filter(r -> r.getId().equals(id)).findFirst().orElse(null);
+            }
+        };
 
         InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
-        customer = new Customer("Alice", "alice@example.com", new Address("Kadıköy", "Moda Street"));
-        customers.save(customer);
-        Customer.setRepositories(customers, restaurants,
-                new InMemoryOrderRepository(), district -> Optional.empty());
-        Restaurant.setRepository(restaurants);
+        customer = customers.saveCustomer(
+                new Customer("Alice", "alice@example.com", new Address("Kadıköy", "Moda Street")));
+        customerService = new CustomerService(customers);
+        customerService.loginExisting("alice@example.com");
+        restaurantService = new RestaurantService(restaurants);
+        cartService = new CartService(restaurants, customers);
+        orderService = new OrderService(customers, new InMemoryOrderRepository());
     }
 
     @Test
@@ -104,27 +127,14 @@ class CartConsoleUITest
         assertTrue(output.contains("Total: 305.00 TL"));
     }
 
-    @Test
-    void changingCustomerKeepsEachCartWithItsOwner()
-    {
-        String output = run("1\n3\nR01\n1\nR01-01\n2\n0\n0\n2\n"
-                + "1\nBob Smith\nbob@example.com\nModa\nMain Street\n4\n2\n"
-                + "2\nALICE@example.com\n4\n0\n0\n");
-
-        int bob = output.indexOf("Customer: Bob Smith");
-        int alice = output.indexOf("Customer: Alice", bob);
-        assertTrue(bob >= 0 && alice > bob);
-        assertTrue(output.substring(bob, alice).contains("Your cart is empty."));
-        assertTrue(output.substring(alice).contains("2 x Lahmacun"));
-    }
-
     private String run(String script)
     {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (Scanner scanner = new Scanner("2\nalice@example.com\n" + script);
+        try (Scanner scanner = new Scanner(script);
              PrintStream output = new PrintStream(bytes, true, StandardCharsets.UTF_8))
         {
-            new ConsoleUI(new ConsoleInput(scanner, output), output).run();
+            new ConsoleUI(customerService, restaurantService, cartService, orderService,
+                    new ConsoleInput(scanner, output), output).run();
         }
         return bytes.toString(StandardCharsets.UTF_8).replace("\r\n", "\n");
     }

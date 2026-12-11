@@ -1,4 +1,4 @@
-package edu.marmara.cse3063.foodflow.domain.repositories;
+package edu.marmara.cse3063.foodflow.application.repositories;
 
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
 
@@ -8,5 +8,4 @@ public interface IRestaurantRepository
 {
     ArrayList<Restaurant> getAllRestaurants();
     Restaurant getRestaurantById(String id);
-    void save(Restaurant restaurant);
 }

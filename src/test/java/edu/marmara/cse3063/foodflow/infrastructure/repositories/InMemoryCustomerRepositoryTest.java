@@ -21,11 +21,11 @@ class InMemoryCustomerRepositoryTest
             Locale.setDefault(Locale.forLanguageTag("tr-TR"));
             InMemoryCustomerRepository repository = new InMemoryCustomerRepository();
             Customer customer = new Customer("Alice", " ALICE@EXAMPLE.COM ", new Address("District", "Street"));
-            repository.save(customer);
+            repository.saveCustomer(customer);
 
-            assertSame(customer, repository.findByEmail("alice@example.com").orElseThrow());
-            assertTrue(repository.findByEmail(" alice@example.com ").isPresent());
-            assertTrue(repository.findByEmail("ALICE@EXAMPLE.COM").isPresent());
+            assertSame(customer, repository.findCustomerByEmail("alice@example.com").orElseThrow());
+            assertTrue(repository.customerExistsByEmail(" alice@example.com "));
+            assertTrue(repository.customerExistsByEmail("ALICE@EXAMPLE.COM"));
         } finally {
             Locale.setDefault(original);
         }
