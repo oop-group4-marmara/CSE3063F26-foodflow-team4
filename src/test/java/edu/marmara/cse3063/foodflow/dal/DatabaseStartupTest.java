@@ -19,10 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Startup tests for DatabaseManager (F17, BR-18).
- * Every test uses its own temporary folder, never the real state database.
- */
 class DatabaseStartupTest
 {
     private static final Path SCHEMA = Path.of("docs", "schema.sql");
@@ -113,7 +109,6 @@ class DatabaseStartupTest
         database.initializeSchema();
         try (Connection connection = database.openConnection(); Statement statement = connection.createStatement())
         {
-            // Turn the check off only to plant a bad row: order 999 does not exist.
             statement.execute("PRAGMA foreign_keys = OFF");
             statement.execute("INSERT INTO order_lines VALUES (999, 1, 'Ayran', 40.0, 1)");
         }
