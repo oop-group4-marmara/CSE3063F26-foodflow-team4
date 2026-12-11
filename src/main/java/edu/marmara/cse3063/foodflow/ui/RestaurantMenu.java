@@ -1,34 +1,38 @@
 package edu.marmara.cse3063.foodflow.ui;
 
-import edu.marmara.cse3063.foodflow.domain.models.Customer;
-import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
+import edu.marmara.cse3063.foodflow.application.dtos.*;
+import edu.marmara.cse3063.foodflow.application.interfaces.ICartService;
+import edu.marmara.cse3063.foodflow.application.interfaces.IRestaurantService;
 
 import java.io.PrintStream;
-import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 
 final class RestaurantMenu
 {
+    private final IRestaurantService restaurantService;
+    private final ICartService cartService;
     private final ConsoleInput input;
     private final ConsoleRenderer renderer;
     private final PrintStream output;
-    private final Clock clock;
 
-    RestaurantMenu(ConsoleInput input, ConsoleRenderer renderer, PrintStream output, Clock clock)
+    RestaurantMenu(IRestaurantService restaurantService, ICartService cartService,
+                   ConsoleInput input, ConsoleRenderer renderer, PrintStream output)
     {
+        this.restaurantService = restaurantService;
+        this.cartService = cartService;
         this.input = input;
         this.renderer = renderer;
         this.output = output;
-        this.clock = clock;
     }
 
-    boolean browse(Customer customer)
+    boolean browse(CustomerDto customer)
     {
         String cuisine = "";
         String district = "";
-        List<Restaurant> restaurants = Restaurant.findAll();
+        ArrayList<RestaurantDto> restaurants = restaurantService.getAllRestaurants();
         while (true)
         {
             output.println();
@@ -55,7 +59,7 @@ final class RestaurantMenu
             }
             if (choice.getAsInt() == 2)
             {
-                restaurants = Restaurant.findAll();
+                restaurants = restaurantService.getAllRestaurants();
                 cuisine = "";
                 district = "";
                 continue;
@@ -70,25 +74,25 @@ final class RestaurantMenu
             cuisine = nextCuisine.get().strip();
             district = nextDistrict.get().strip();
             restaurants = cuisine.isEmpty() && district.isEmpty()
-                    ? Restaurant.findAll()
-                    : Restaurant.filter(cuisine, district);
+                    ? restaurantService.getAllRestaurants()
+                    : restaurantService.filterRestaurants(cuisine, district);
         }
     }
 
-    private boolean viewMenu(Customer customer)
+    private boolean viewMenu(CustomerDto customer)
     {
         output.println("Enter 0 to cancel.");
         Optional<String> restaurantId = input.readLine("Restaurant ID: ");
         if (restaurantId.isEmpty()) return false;
         if (restaurantId.get().strip().equals("0")) return true;
-        Restaurant restaurant;
-        try { restaurant = Restaurant.requireById(restaurantId.get()); }
+        MenuDto menu;
+        try { menu = restaurantService.viewMenu(restaurantId.get()); }
         catch (IllegalArgumentException exception)
         {
             output.println("Error: " + exception.getMessage());
             return true;
         }
-        renderer.printMenu(restaurant);
+        renderer.printMenu(menu);
         while (true)
         {
             output.println();
@@ -98,11 +102,11 @@ final class RestaurantMenu
             OptionalInt choice = input.readChoice("Your choice: ", 0, 1);
             if (choice.isEmpty()) return false;
             if (choice.getAsInt() == 0) return true;
-            if (!addToCart(customer, restaurant)) return false;
+            if (!addToCart(customer, menu)) return false;
         }
     }
 
-    private boolean addToCart(Customer customer, Restaurant restaurant)
+    private boolean addToCart(CustomerDto customer, MenuDto menu)
     {
         output.println("Enter 0 to cancel.");
         Optional<String> itemId = input.readLine("Item ID: ");
@@ -113,9 +117,10 @@ final class RestaurantMenu
         if (quantity.get().strip().equals("0")) return true;
         try
         {
-            customer.addItemToCart(restaurant.getId(), itemId.get(), parseQuantity(quantity.get()), clock);
+            CartDto cart = cartService.addToCart(customer.getEmail(), menu.getRestaurantId(), itemId.get(),
+                    parseQuantity(quantity.get()));
             output.println("Added to the cart.");
-            renderer.printCart(customer.getCart());
+            renderer.printCart(cart);
         }
         catch (IllegalArgumentException | IllegalStateException exception)
         {

@@ -1,7 +1,8 @@
 package edu.marmara.cse3063.foodflow.ui;
 
-import edu.marmara.cse3063.foodflow.domain.models.Cart;
-import edu.marmara.cse3063.foodflow.domain.models.Customer;
+import edu.marmara.cse3063.foodflow.application.dtos.CartDto;
+import edu.marmara.cse3063.foodflow.application.dtos.CustomerDto;
+import edu.marmara.cse3063.foodflow.application.interfaces.ICartService;
 
 import java.io.PrintStream;
 import java.util.Optional;
@@ -9,26 +10,28 @@ import java.util.OptionalInt;
 
 final class CartMenu
 {
+    private final ICartService cartService;
     private final ConsoleInput input;
     private final ConsoleRenderer renderer;
     private final PrintStream output;
 
-    CartMenu(ConsoleInput input, ConsoleRenderer renderer, PrintStream output)
+    CartMenu(ICartService cartService, ConsoleInput input, ConsoleRenderer renderer, PrintStream output)
     {
+        this.cartService = cartService;
         this.input = input;
         this.renderer = renderer;
         this.output = output;
     }
 
-    boolean manage(Customer customer)
+    boolean manage(CustomerDto customer)
     {
         while (true)
         {
             output.println();
             output.println("Cart");
-            Cart cart = customer.getCart();
+            CartDto cart = cartService.getCart(customer.getEmail());
             renderer.printCart(cart);
-            if (cart.isEmpty()) return true;
+            if (cart.getLines().isEmpty()) return true;
             output.println();
             output.println("1. Change a quantity");
             output.println("2. Remove an item");
@@ -40,7 +43,7 @@ final class CartMenu
             if (choice.getAsInt() == 0) return true;
             if (choice.getAsInt() == 3)
             {
-                cart.emptyCart();
+                cartService.emptyCart(customer.getEmail());
                 output.println("The cart is now empty.");
                 continue;
             }
@@ -52,14 +55,15 @@ final class CartMenu
             {
                 if (choice.getAsInt() == 2)
                 {
-                    cart.changeQuantity(itemId.get(), 0);
+                    cartService.removeFromCart(customer.getEmail(), itemId.get());
                     output.println("The item was removed from the cart.");
                     continue;
                 }
                 Optional<String> quantity = input.readLine("New quantity: ");
                 if (quantity.isEmpty()) return false;
                 if (quantity.get().strip().equals("0")) continue;
-                cart.changeQuantity(itemId.get(), RestaurantMenu.parseQuantity(quantity.get()));
+                cartService.changeCartQuantity(customer.getEmail(), itemId.get(),
+                        RestaurantMenu.parseQuantity(quantity.get()));
                 output.println("The quantity was changed.");
             }
             catch (IllegalArgumentException | IllegalStateException exception)

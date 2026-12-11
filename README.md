@@ -38,21 +38,33 @@ Customers remain in memory until exit. Restaurant data is loaded from `data/rest
 ├── docs/                         # Vision, use cases, glossary, iteration plans, UML diagrams
 ├── src/main/java/edu/marmara/cse3063/foodflow/
 │   ├── App.java                  # Application entry point and object wiring
-│   ├── domain/                   # Models, business rules and repository interfaces
-│   ├── infrastructure/           # Repository implementations, in-memory storage and JSON loading
+│   ├── domain/                   # Core business entities
+│   ├── application/              # Use case services and DTOs
+│   ├── infrastructure/           # Repositories and JSON loading
 │   └── ui/                       # Console UI
 └── pom.xml
 ```
 
 ## Layers and packages
 
-FoodFlow has three layers under `edu.marmara.cse3063.foodflow`. The root-package `App` wires the repositories at startup and starts the console.
+FoodFlow follows a traditional layered architecture. All packages live under `edu.marmara.cse3063.foodflow`. Each layer has a `LAYER-DEFINITION.md` file with its rules.
 
-| Layer | Responsibility |
-| --- | --- |
-| [UI](src/main/java/edu/marmara/cse3063/foodflow/ui/LAYER-DEFINITION.md) | Reads console input, keeps track of the active customer and renders domain models directly. |
-| [Domain](src/main/java/edu/marmara/cse3063/foodflow/domain/LAYER-DEFINITION.md) | Owns registration, restaurant filtering, cart rules and order placement. Defines the repository interfaces in `domain.repositories`. |
-| [Infrastructure](src/main/java/edu/marmara/cse3063/foodflow/infrastructure/LAYER-DEFINITION.md) | Implements the domain repository interfaces for the JSON catalog and in-memory customer and order stores. |
+```
+ui  ──►  application  ──►  domain
+infrastructure  ──►  application  ──►  domain
+```
+
+### `domain`
+Holds the core business models
+
+### `application`
+Implements the use cases as service methods.
+
+### `infrastructure`
+Handles data access.
+
+### `ui`
+The console user interface.
 
 ## Documentation
 

@@ -1,10 +1,16 @@
 package edu.marmara.cse3063.foodflow.ui;
 
-import edu.marmara.cse3063.foodflow.domain.models.Address;
-import edu.marmara.cse3063.foodflow.domain.models.Customer;
+import edu.marmara.cse3063.foodflow.application.dtos.CustomerDto;
+import edu.marmara.cse3063.foodflow.application.dtos.RegisterCustomerDto;
+import edu.marmara.cse3063.foodflow.application.dtos.MenuDto;
+import edu.marmara.cse3063.foodflow.application.dtos.RestaurantDto;
+import edu.marmara.cse3063.foodflow.application.interfaces.ICustomerService;
+import edu.marmara.cse3063.foodflow.application.interfaces.IRestaurantService;
+import edu.marmara.cse3063.foodflow.application.services.CustomerService;
 import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryCustomerRepository;
+import edu.marmara.cse3063.foodflow.application.services.CartService;
+import edu.marmara.cse3063.foodflow.application.services.OrderService;
 import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryOrderRepository;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.TestRestaurantRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -14,6 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.Scanner;
 import java.util.stream.Stream;
@@ -26,28 +33,28 @@ class ConsoleUITest
     @Test
     void welcomeMenuRetriesUnknownOptionsThenExits()
     {
-        RecordingCustomers customers = new RecordingCustomers();
-        String output = run("9\n0\n", customers);
+        RecordingCustomerService service = new RecordingCustomerService();
+        String output = run("9\n0\n", service);
 
         assertTrue(output.contains("1. Register a new customer"));
         assertTrue(output.contains("2. Continue with an existing e-mail"));
         assertTrue(output.contains("Please enter one of the available options."));
         assertEquals(1, occurrences(output, "Goodbye."));
-        assertEquals(0, customers.registrationCalls);
-        assertEquals(0, customers.loginCalls);
+        assertEquals(0, service.registrationCalls);
+        assertEquals(0, service.loginCalls);
     }
 
     @Test
-    void completedRegistrationSavesCustomerDetailsAndOpensCustomerMenu()
+    void completedRegistrationPassesFieldsToServiceAndOpensCustomerMenu()
     {
-        RecordingCustomers customers = new RecordingCustomers();
-        String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n9\n0\n", customers);
+        RecordingCustomerService service = new RecordingCustomerService();
+        String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n9\n0\n", service);
 
-        assertEquals(1, customers.registrationCalls);
-        assertEquals("Bob Smith", customers.registration.getName());
-        assertEquals("bob@example.com", customers.registration.getEmail());
-        assertEquals("Kadıköy", customers.registration.getAddress().district());
-        assertEquals("Moda Street", customers.registration.getAddress().street());
+        assertEquals(1, service.registrationCalls);
+        assertEquals("Bob Smith", service.registration.getName());
+        assertEquals("bob@example.com", service.registration.getEmail());
+        assertEquals("Kadıköy", service.registration.getDistrict());
+        assertEquals("Moda Street", service.registration.getStreet());
         assertTrue(output.contains("Customer: Bob Smith"));
         assertTrue(output.contains("E-mail: bob@example.com"));
         assertTrue(output.contains("2. Change customer"));
@@ -63,11 +70,11 @@ class ConsoleUITest
     })
     void registrationCanBeCancelledAtEveryFieldWithoutSubmitting(String script)
     {
-        RecordingCustomers customers = new RecordingCustomers();
-        String output = run(script, customers);
+        RecordingCustomerService service = new RecordingCustomerService();
+        String output = run(script, service);
 
-        assertEquals(0, customers.registrationCalls);
-        assertFalse(output.contains("Customer: "));
+        assertEquals(0, service.registrationCalls);
+        assertTrue(service.getActiveCustomer().isEmpty());
         assertEquals(2, occurrences(output, "1. Register a new customer"));
         assertEquals(1, occurrences(output, "Goodbye."));
     }
@@ -79,31 +86,32 @@ class ConsoleUITest
     })
     void endOfInputBeforeSubmittingAnyFormExitsWithoutPartialChanges(String script)
     {
-        RecordingCustomers customers = new RecordingCustomers();
-        String output = run(script, customers);
+        RecordingCustomerService service = new RecordingCustomerService();
+        String output = run(script, service);
 
-        assertEquals(0, customers.registrationCalls);
+        assertEquals(0, service.registrationCalls);
+        assertEquals(0, service.loginCalls);
         assertEquals(1, occurrences(output, "Goodbye."));
     }
 
     @Test
     void endOfInputAtCustomerMenuExitsNormally()
     {
-        RecordingCustomers customers = new RecordingCustomers();
-        String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n", customers);
+        RecordingCustomerService service = new RecordingCustomerService();
+        String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n", service);
 
-        assertEquals(1, customers.registrationCalls);
+        assertEquals(1, service.registrationCalls);
         assertTrue(output.contains("Customer: Bob Smith"));
         assertEquals(1, occurrences(output, "Goodbye."));
     }
 
     @Test
-    void loginCanBeCancelledWithoutLookingUpCustomer()
+    void loginCanBeCancelledWithoutCallingService()
     {
-        RecordingCustomers customers = new RecordingCustomers();
-        String output = run("2\n 0 \n0\n", customers);
+        RecordingCustomerService service = new RecordingCustomerService();
+        String output = run("2\n 0 \n0\n", service);
 
-        assertEquals(0, customers.loginCalls);
+        assertEquals(0, service.loginCalls);
         assertEquals(2, occurrences(output, "1. Register a new customer"));
         assertTrue(output.contains("Enter 0 to go back."));
     }
@@ -112,99 +120,102 @@ class ConsoleUITest
     @MethodSource("validationErrors")
     void expectedRegistrationErrorsReturnToWelcomeMenu(RuntimeException error)
     {
-        RecordingCustomers customers = new RecordingCustomers();
-        customers.registrationFailure = error;
-        String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n0\n", customers);
+        RecordingCustomerService service = new RecordingCustomerService();
+        service.registrationFailure = error;
+        String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n0\n", service);
 
         assertTrue(output.contains("Error: " + error.getMessage()));
         assertEquals(2, occurrences(output, "1. Register a new customer"));
-        assertFalse(output.contains("Customer: "));
+        assertTrue(service.getActiveCustomer().isEmpty());
     }
 
     @Test
     void failedLoginReturnsToWelcomeAndAllowsRetryWithAnotherEmail()
     {
-        InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
-        customers.save(new Customer("Bob Smith", "bob@example.com", new Address("Kadıköy", "Moda Street")));
+        CustomerService service = new CustomerService(new InMemoryCustomerRepository());
+        service.registerCustomer(new RegisterCustomerDto("Bob Smith", "bob@example.com", "Kadıköy", "Moda Street"));
+        service.logout();
 
-        String output = run("2\ninvalid\n2\nmissing@example.com\n2\nbob@example.com\n0\n", customers);
+        String output = run("2\ninvalid\n2\nmissing@example.com\n2\nbob@example.com\n0\n", service);
 
         assertEquals(2, occurrences(output, "Error: "));
         assertTrue(output.contains("Customer: Bob Smith"));
-        assertTrue(output.contains("E-mail: bob@example.com"));
+        assertEquals("bob@example.com", service.getActiveCustomer().orElseThrow().getEmail());
     }
 
     @Test
     void invalidRegistrationEmailReturnsToWelcomeBeforeAskingForAddress()
     {
-        InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+        InMemoryCustomerRepository repository = new InMemoryCustomerRepository();
+        CustomerService service = new CustomerService(repository);
 
-        String output = run("1\nCihangir\ncihangir\n0\n", customers);
+        String output = run("1\nCihangir\ncihangir\n0\n", service);
 
         assertTrue(output.contains("Error: E-mail is not in the correct format: cihangir"));
         assertFalse(output.contains("District: "));
         assertFalse(output.contains("Street: "));
         assertEquals(2, occurrences(output, "1. Register a new customer"));
-        assertFalse(customers.findByEmail("cihangir").isPresent());
-        assertFalse(output.contains("Customer: "));
+        assertFalse(repository.customerExistsByEmail("cihangir"));
+        assertTrue(service.getActiveCustomer().isEmpty());
         assertEquals(1, occurrences(output, "Goodbye."));
     }
 
     @Test
     void earlyEmailErrorAllowsStartingAValidRegistration()
     {
-        InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+        CustomerService service = new CustomerService(new InMemoryCustomerRepository());
 
         String output = run("1\nCihangir\ncihangir\n"
-                + "1\nCihangir\ncihangir@example.com\nKadıköy\nModa Street\n0\n", customers);
+                + "1\nCihangir\ncihangir@example.com\nKadıköy\nModa Street\n0\n", service);
 
         assertEquals(1, occurrences(output, "Error: "));
         assertEquals(1, occurrences(output, "District: "));
         assertEquals(1, occurrences(output, "Street: "));
         assertTrue(output.indexOf("Error: ") < output.indexOf("District: "));
         assertTrue(output.contains("Customer: Cihangir"));
-        assertTrue(output.contains("E-mail: cihangir@example.com"));
+        assertEquals("cihangir@example.com", service.getActiveCustomer().orElseThrow().getEmail());
     }
 
     @Test
     void registerChangeCustomerAndLoginKeepRegisteredCustomersInMemory()
     {
-        InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+        InMemoryCustomerRepository repository = new InMemoryCustomerRepository();
+        CustomerService service = new CustomerService(repository);
 
-        String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n2\n2\nBOB@EXAMPLE.COM\n0\n", customers);
+        String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n2\n2\nBOB@EXAMPLE.COM\n0\n", service);
 
         assertEquals(2, occurrences(output, "Customer: Bob Smith"));
         assertEquals(2, occurrences(output, "1. Register a new customer"));
-        assertTrue(customers.findByEmail("bob@example.com").isPresent());
-        assertTrue(output.contains("E-mail: bob@example.com"));
+        assertTrue(repository.customerExistsByEmail("bob@example.com"));
+        assertEquals("bob@example.com", service.getActiveCustomer().orElseThrow().getEmail());
         assertFalse(output.contains("Error: "));
     }
 
     @Test
     void duplicateRegistrationDoesNotPreventLoggingIntoTheOriginalCustomer()
     {
-        InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+        CustomerService service = new CustomerService(new InMemoryCustomerRepository());
         String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n2\n"
                 + "1\nOther Customer\nBOB@EXAMPLE.COM\n"
-                + "2\nbob@example.com\n0\n", customers);
+                + "2\nbob@example.com\n0\n", service);
 
         assertTrue(output.contains("Error: "));
         assertEquals(1, occurrences(output, "District: "));
         assertEquals(1, occurrences(output, "Street: "));
         assertFalse(output.contains("Please enter one of the available options."));
-        assertEquals(2, occurrences(output, "Customer: Bob Smith"));
+        assertEquals("Bob Smith", service.getActiveCustomer().orElseThrow().getName());
         assertFalse(output.contains("Customer: Other Customer"));
     }
 
     @Test
-    void unexpectedRepositoryFailuresAreNotConvertedToValidationMessages()
+    void unexpectedServiceFailuresAreNotConvertedToValidationMessages()
     {
-        RecordingCustomers customers = new RecordingCustomers();
+        RecordingCustomerService service = new RecordingCustomerService();
         UnsupportedOperationException failure = new UnsupportedOperationException("Unexpected failure");
-        customers.registrationFailure = failure;
+        service.registrationFailure = failure;
 
         assertSame(failure, assertThrows(UnsupportedOperationException.class,
-                () -> run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n", customers)));
+                () -> run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n", service)));
     }
 
     private static Stream<RuntimeException> validationErrors()
@@ -213,15 +224,17 @@ class ConsoleUITest
                 new IllegalStateException("E-mail is already registered."));
     }
 
-    private String run(String script, InMemoryCustomerRepository customers)
+    private String run(String script, ICustomerService service)
     {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (Scanner scanner = new Scanner(script);
              PrintStream output = new PrintStream(bytes, true, StandardCharsets.UTF_8))
         {
-            Customer.setRepositories(customers, new TestRestaurantRepository(),
-                    new InMemoryOrderRepository(), district -> Optional.empty());
-            new ConsoleUI(new ConsoleInput(scanner, output), output).run();
+            InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+            new ConsoleUI(service, new EmptyRestaurantService(),
+                    new CartService(new EmptyRestaurantRepository(), customers),
+                    new OrderService(customers, new InMemoryOrderRepository()),
+                    new ConsoleInput(scanner, output), output).run();
         }
         return bytes.toString(StandardCharsets.UTF_8);
     }
@@ -231,27 +244,77 @@ class ConsoleUITest
         return text.split(java.util.regex.Pattern.quote(part), -1).length - 1;
     }
 
-    private static final class RecordingCustomers extends InMemoryCustomerRepository
+    private static final class RecordingCustomerService implements ICustomerService
     {
-        private Customer registration;
+        private CustomerDto active;
+        private RegisterCustomerDto registration;
         private RuntimeException registrationFailure;
         private int registrationCalls;
         private int loginCalls;
 
         @Override
-        public void save(Customer customer)
+        public void validateRegistrationEmail(String email)
         {
-            registrationCalls++;
-            if (registrationFailure != null) throw registrationFailure;
-            registration = customer;
-            super.save(customer);
+            // Validation behavior is exercised with the real service in dedicated flow tests.
         }
 
         @Override
-        public Optional<Customer> findByEmail(String email)
+        public CustomerDto registerCustomer(RegisterCustomerDto request)
+        {
+            registrationCalls++;
+            registration = request;
+            if (registrationFailure != null)
+            {
+                throw registrationFailure;
+            }
+            active = new CustomerDto(request.getName(), request.getEmail(), request.getDistrict(), request.getStreet());
+            return active;
+        }
+
+        @Override
+        public CustomerDto loginExisting(String email)
         {
             loginCalls++;
-            return super.findByEmail(email);
+            throw new IllegalArgumentException("Unknown e-mail.");
+        }
+
+        @Override
+        public Optional<CustomerDto> getActiveCustomer()
+        {
+            return Optional.ofNullable(active);
+        }
+
+        @Override
+        public void logout()
+        {
+            active = null;
+        }
+    }
+
+    private static final class EmptyRestaurantService implements IRestaurantService
+    {
+        @Override
+        public ArrayList<RestaurantDto> getAllRestaurants()
+        {
+            return new ArrayList<>();
+        }
+
+        @Override
+        public ArrayList<RestaurantDto> filterRestaurants(String cuisine, String district)
+        {
+            return new ArrayList<>();
+        }
+
+        @Override
+        public RestaurantDto getRestaurantById(String id)
+        {
+            return null;
+        }
+
+        @Override
+        public MenuDto viewMenu(String restaurantId)
+        {
+            throw new AssertionError("Menus are not part of this fixture.");
         }
     }
 }

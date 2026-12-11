@@ -1,72 +1,45 @@
 package edu.marmara.cse3063.foodflow.infrastructure.repositories;
 
 import edu.marmara.cse3063.foodflow.domain.models.Order;
-import edu.marmara.cse3063.foodflow.domain.models.OrderStatus;
-import edu.marmara.cse3063.foodflow.domain.repositories.IOrderRepository;
+import edu.marmara.cse3063.foodflow.application.repositories.IOrderRepository;
 
-import java.util.Comparator;
 import java.util.List;
-import java.util.NavigableMap;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.TreeMap;
+import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class InMemoryOrderRepository implements IOrderRepository
 {
-    private final NavigableMap<Integer, Order> store = new TreeMap<>();
+    private final AtomicLong lastIssuedNumber = new AtomicLong();
+    private final Map<Long, Order> store = new ConcurrentSkipListMap<>();
 
     @Override
-    public synchronized void save(Order order)
+    public long nextOrderNumber()
     {
-        int number = Math.toIntExact(order.getOrderNumber());
-        if (number == 0)
+        return lastIssuedNumber.incrementAndGet();
+    }
+
+    @Override
+    public Order saveOrder(Order order)
+    {
+        Objects.requireNonNull(order, "order");
+        long number = order.getOrderNumber();
+        if (number < 1 || number > lastIssuedNumber.get() || store.containsKey(number))
         {
-            if (order.getStatus() != OrderStatus.PLACED) throw new IllegalStateException("Only a placed order can be saved as new.");
-            number = store.isEmpty() ? 1 : Math.incrementExact(store.lastKey());
+            throw new IllegalStateException("Order number " + number + " was not issued by this repository.");
         }
-        else
-        {
-            Order current = store.get(number);
-            if (current == null || current.getVersion() != order.getVersion())
-            {
-                throw new IllegalStateException("Unknown or outdated order " + number + ".");
-            }
-        }
-        order.recordSave(number);
-        store.put(number, order.copy());
+        store.put(number, order);
+        return order;
     }
 
     @Override
-    public synchronized Optional<Order> findById(int orderId)
-    {
-        return Optional.ofNullable(store.get(orderId)).map(Order::copy);
-    }
-
-    @Override
-    public synchronized List<Order> findByRestaurantId(String restaurantId)
-    {
-        String id = restaurantId.strip();
-        return store.values().stream()
-                .filter(order -> order.getRestaurant().getId().equals(id))
-                .map(Order::copy).toList();
-    }
-
-    @Override
-    public synchronized List<Order> findByCustomerEmail(String email)
+    public List<Order> findOrdersByCustomerEmail(String email)
     {
         Objects.requireNonNull(email, "email");
         String key = email.trim();
         return store.values().stream()
                 .filter(order -> order.getCustomer().getEmail().equalsIgnoreCase(key))
-                .map(Order::copy).toList();
-    }
-
-    @Override
-    public synchronized List<Order> findWaitingOrders()
-    {
-        return store.values().stream()
-                .filter(Order::isWaitingForCourier)
-                .sorted(Comparator.comparing(Order::getAcceptedAt).thenComparingLong(Order::getOrderNumber))
-                .map(Order::copy).toList();
+                .toList();
     }
 }

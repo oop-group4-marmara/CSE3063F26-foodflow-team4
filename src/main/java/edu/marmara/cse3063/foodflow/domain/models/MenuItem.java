@@ -9,7 +9,6 @@ public class MenuItem
     private String name;
     private String category;
     private double price;
-    private boolean available = true;
 
     public MenuItem(String id, String name, String category, double price)
     {
@@ -55,20 +54,10 @@ public class MenuItem
 
     public final void setPrice(double price)
     {
-        if (!Double.isFinite(price) || price <= 0.0)
+        if (price <= 0.0)
         {
             throw new IllegalArgumentException("Price must be positive");
         }
         this.price = price;
-    }
-
-    public boolean isAvailable()
-    {
-        return available;
-    }
-
-    public void setAvailable(boolean available)
-    {
-        this.available = available;
     }
 }
