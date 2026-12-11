@@ -1,19 +1,13 @@
 package edu.marmara.cse3063.foodflow.ui;
 
-import edu.marmara.cse3063.foodflow.application.dtos.MenuDto;
-import edu.marmara.cse3063.foodflow.application.dtos.RestaurantDto;
-import edu.marmara.cse3063.foodflow.application.interfaces.IRestaurantService;
-import edu.marmara.cse3063.foodflow.application.services.CartService;
-import edu.marmara.cse3063.foodflow.application.services.CustomerService;
-import edu.marmara.cse3063.foodflow.application.services.OrderService;
 import edu.marmara.cse3063.foodflow.domain.models.Address;
 import edu.marmara.cse3063.foodflow.domain.models.Cart;
-import edu.marmara.cse3063.foodflow.domain.models.CartLine;
 import edu.marmara.cse3063.foodflow.domain.models.Customer;
 import edu.marmara.cse3063.foodflow.domain.models.MenuItem;
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
 import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryCustomerRepository;
 import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryOrderRepository;
+import edu.marmara.cse3063.foodflow.infrastructure.repositories.TestRestaurantRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -23,6 +17,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Scanner;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,29 +25,25 @@ import static org.junit.jupiter.api.Assertions.*;
 @Timeout(5)
 class OrderConsoleUITest
 {
-    private InMemoryCustomerRepository customers;
-    private CustomerService customerService;
-    private OrderService orderService;
     private Customer customer;
 
     @BeforeEach
     void setUp() throws Exception
     {
-        customers = new InMemoryCustomerRepository();
-        customerService = new CustomerService(customers);
-        orderService = new OrderService(customers, new InMemoryOrderRepository());
-        customer = customers.saveCustomer(
-                new Customer("Alice", "alice@example.com", new Address("Kadıköy", "Moda Street")));
-        customerService.loginExisting("alice@example.com");
+        InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+        Customer.setRepositories(customers, new TestRestaurantRepository(),
+                new InMemoryOrderRepository(), district -> Optional.empty());
+        customer = new Customer("Alice", "alice@example.com", new Address("Kadıköy", "Moda Street"));
+        customers.save(customer);
     }
 
     private void fillCart() throws Exception
     {
         MenuItem kebab = new MenuItem("M1", "Adana Kebap", "Main", 180.0);
         Cart cart = customer.getCart();
-        cart.setRestaurant(new Restaurant("R01", "Kebapçı Mehmet", "Turkish", null, "Kadıköy", 25.0,
-                new ArrayList<>(List.of(kebab))));
-        cart.setLines(new ArrayList<>(List.of(new CartLine(kebab, 2))));
+        Restaurant restaurant = new Restaurant("R01", "Kebapçı Mehmet", "Turkish", null, "Kadıköy", 25.0,
+                new ArrayList<>(List.of(kebab)));
+        cart.addItem(restaurant, kebab.getId(), 2);
     }
 
     @Test
@@ -100,43 +91,27 @@ class OrderConsoleUITest
         assertTrue(output.contains("Goodbye."));
     }
 
+    @Test
+    void customerMenuRejectsTheRemovedCancelOption() throws Exception
+    {
+        fillCart();
+
+        String output = run("3\ny\n6\n5\n0\n");
+
+        assertFalse(output.contains("6. Cancel order"));
+        assertTrue(output.contains("Please enter one of the available options."));
+        assertTrue(output.contains("Order #1 - Kebapçı Mehmet - PLACED"));
+    }
+
     private String run(String script)
     {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (Scanner scanner = new Scanner(script);
+        try (Scanner scanner = new Scanner("2\nalice@example.com\n" + script);
              PrintStream output = new PrintStream(bytes, true, StandardCharsets.UTF_8))
         {
-            new ConsoleUI(customerService, new NoRestaurantService(),
-                    new CartService(new EmptyRestaurantRepository(), customers), orderService,
-                    new ConsoleInput(scanner, output), output).run();
+            new ConsoleUI(new ConsoleInput(scanner, output), output).run();
         }
         return bytes.toString(StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 
-    private static final class NoRestaurantService implements IRestaurantService
-    {
-        @Override
-        public ArrayList<RestaurantDto> getAllRestaurants()
-        {
-            return new ArrayList<>();
-        }
-
-        @Override
-        public ArrayList<RestaurantDto> filterRestaurants(String cuisine, String district)
-        {
-            return new ArrayList<>();
-        }
-
-        @Override
-        public RestaurantDto getRestaurantById(String id)
-        {
-            return null;
-        }
-
-        @Override
-        public MenuDto viewMenu(String restaurantId)
-        {
-            throw new AssertionError("Menus are not part of this fixture.");
-        }
-    }
 }
