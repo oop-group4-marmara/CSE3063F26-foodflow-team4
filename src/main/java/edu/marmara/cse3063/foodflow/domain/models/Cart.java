@@ -43,7 +43,8 @@ public class Cart
         }
         for (CartLine line : lines)
         {
-            if (line.getMenuItem().getId().equals(item.getId()))
+            MenuItem lineItem = line.getMenuItem();
+            if (lineItem.getId().equals(item.getId()))
             {
                 int total = line.getQuantity() + quantity;
                 if (total > CartLine.MAX_QUANTITY)

@@ -36,7 +36,7 @@ public class RestaurantRepository implements IRestaurantRepository
     }
 
     @Override
-    public ArrayList<Restaurant> getAllRestaurants() //this is written as findAll in diagrams. I left it as it is but either document or method signature should change
+    public ArrayList<Restaurant> findAll()
     {
         ArrayList<Restaurant> result = new ArrayList<>();
         for (Restaurant restaurant : restaurants.values())
@@ -100,6 +100,8 @@ public class RestaurantRepository implements IRestaurantRepository
                 JsonObject item = requireObject(entry, "menu item");
                 MenuItem menuItem = new MenuItem(requireString(item, "id"), requireString(item, "name"),
                         requireString(item, "category"), requireNumber(item, "price"));
+                // "available" is optional: if it is missing, the item stays available (the default).
+                // If it is present, it must be a real JSON boolean (true / false), otherwise the file is invalid.
                 if (item.has("available"))
                 {
                     JsonElement available = item.get("available");
@@ -132,8 +134,10 @@ public class RestaurantRepository implements IRestaurantRepository
             copy.setAvailable(item.isAvailable());
             menuItems.add(copy);
         }
-        return new Restaurant(restaurant.getId(), restaurant.getName(), restaurant.getCuisine(),
-                restaurant.getCity(), restaurant.getDistrict(), restaurant.getDeliveryFee(), menuItems);
+        Restaurant restaurantCopy = new Restaurant(restaurant.getId(), restaurant.getName(),
+                restaurant.getCuisine(), restaurant.getCity(), restaurant.getDistrict(),
+                restaurant.getDeliveryFee(), menuItems);
+        return restaurantCopy;
     }
 
     private static JsonObject requireObject(JsonElement value, String fieldName)

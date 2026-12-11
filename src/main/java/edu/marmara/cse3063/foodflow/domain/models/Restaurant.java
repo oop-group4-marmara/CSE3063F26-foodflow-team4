@@ -33,21 +33,32 @@ public class Restaurant
         setCity(city);
         setDistrict(district);
         setDeliveryFee(deliveryFee);
-        this.menuItems = new ArrayList<>(Objects.requireNonNull(menuItems, "menuItems"));
+        if (menuItems == null)
+        {
+            throw new IllegalArgumentException("Menu items cannot be null.");
+        }
+        this.menuItems = new ArrayList<>(menuItems);
         for (MenuItem menuItem : this.menuItems)
         {
-            Objects.requireNonNull(menuItem, "menuItem");
+            if (menuItem == null)
+            {
+                throw new IllegalArgumentException("Menu item cannot be null.");
+            }
         }
     }
 
     public static void setRepository(IRestaurantRepository restaurants)
     {
-        repository = Objects.requireNonNull(restaurants, "restaurants");
+        if (restaurants == null)
+        {
+            throw new IllegalArgumentException("Restaurant repository cannot be null.");
+        }
+        repository = restaurants;
     }
 
     public static List<Restaurant> findAll()
     {
-        return repository.getAllRestaurants();
+        return repository.findAll();
     }
 
     public static Restaurant findById(String id)
@@ -185,7 +196,10 @@ public class Restaurant
 
     public void addMenuItem(MenuItem menuItem)
     {
-        Objects.requireNonNull(menuItem, "menuItem");
+        if (menuItem == null)
+        {
+            throw new IllegalArgumentException("Menu item cannot be null.");
+        }
         if (menuItems.stream().anyMatch(item -> item.getId().equals(menuItem.getId())))
         {
             throw new IllegalArgumentException("Duplicate menu item ID: " + menuItem.getId());
@@ -255,8 +269,7 @@ public class Restaurant
 
     private static String requireText(String value, String fieldName)
     {
-        Objects.requireNonNull(value, fieldName);
-        if (value.isBlank())
+        if (value == null || value.isBlank())
         {
             throw new IllegalArgumentException(fieldName + " must not be blank.");
         }

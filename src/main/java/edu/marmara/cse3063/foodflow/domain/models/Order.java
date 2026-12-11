@@ -35,10 +35,14 @@ public class Order
     {
         this.orderNumber = orderNumber;
         this.paymentMethod = paymentMethod;
-        this.customer = Objects.requireNonNull(customer, "customer");
-        this.restaurant = Objects.requireNonNull(restaurant, "restaurant");
-        this.deliveryAddress = Objects.requireNonNull(deliveryAddress, "deliveryAddress");
-        this.lines = new ArrayList<>(Objects.requireNonNull(lines, "lines"));
+        if (customer == null || restaurant == null || deliveryAddress == null || lines == null)
+        {
+            throw new IllegalArgumentException("Customer, restaurant, delivery address and lines are required.");
+        }
+        this.customer = customer;
+        this.restaurant = restaurant;
+        this.deliveryAddress = deliveryAddress;
+        this.lines = new ArrayList<>(lines);
         if (this.lines.isEmpty())
         {
             throw new IllegalStateException("An order must contain at least one order line.");
@@ -200,7 +204,11 @@ public class Order
             markReady();
             return;
         }
-        this.status = Objects.requireNonNull(status, "status");
+        if (status == null)
+        {
+            throw new IllegalArgumentException("Status cannot be null.");
+        }
+        this.status = status;
     }
 
     public PaymentMethod getPaymentMethod()

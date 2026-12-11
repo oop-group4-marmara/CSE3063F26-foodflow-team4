@@ -36,7 +36,11 @@ public class Customer
     public Customer(String name, String email, Address address)
     {
         setName(name);
-        this.email = Objects.requireNonNull(email, "email");
+        if (email == null)
+        {
+            throw new IllegalArgumentException("Email cannot be null.");
+        }
+        this.email = email;
         setAddress(address);
         if (!email.contains("@"))
         {
@@ -47,10 +51,10 @@ public class Customer
     public static void setRepositories(ICustomerRepository customers, IRestaurantRepository restaurants,
                                        IOrderRepository orders, IDistrictRepository districts)
     {
-        Objects.requireNonNull(customers, "customers");
-        Objects.requireNonNull(restaurants, "restaurants");
-        Objects.requireNonNull(orders, "orders");
-        Objects.requireNonNull(districts, "districts");
+        if (customers == null || restaurants == null || orders == null || districts == null)
+        {
+            throw new IllegalArgumentException("Repositories cannot be null.");
+        }
         customerRepository = customers;
         restaurantRepository = restaurants;
         orderRepository = orders;
@@ -124,7 +128,11 @@ public class Customer
 
     public final void setName(String name)
     {
-        this.name = Objects.requireNonNull(name, "name");
+        if (name == null)
+        {
+            throw new IllegalArgumentException("Name cannot be null.");
+        }
+        this.name = name;
     }
 
     public String getEmail()
@@ -139,7 +147,11 @@ public class Customer
 
     public final void setAddress(Address address)
     {
-        this.address = Objects.requireNonNull(address, "address");
+        if (address == null)
+        {
+            throw new IllegalArgumentException("Address cannot be null.");
+        }
+        this.address = address;
     }
 
     public Cart getCart()
@@ -149,7 +161,10 @@ public class Customer
 
     public void addItemToCart(String restaurantId, String itemId, int quantity, Clock clock)
     {
-        Objects.requireNonNull(clock, "clock");
+        if (clock == null)
+        {
+            throw new IllegalArgumentException("Clock cannot be null.");
+        }
         if (restaurantId == null || restaurantId.isBlank())
         {
             throw new IllegalArgumentException("Restaurant ID must not be blank.");
@@ -175,18 +190,30 @@ public class Customer
 
     public void cancelOrder(int orderId)
     {
-        Order order = orderRepository.findById(orderId)
-                .filter(found -> found.getCustomer().getEmail().equalsIgnoreCase(email))
-                .orElseThrow(() -> new IllegalArgumentException("Order not found."));
+        Optional<Order> result = orderRepository.findById(orderId);
+        if (result.isEmpty())
+        {
+            throw new IllegalArgumentException("Order not found.");
+        }
+        Order order = result.get();
+        Customer owner = order.getCustomer();
+        if (!owner.getEmail().equalsIgnoreCase(email))
+        {
+            throw new IllegalArgumentException("Order not found.");
+        }
         order.cancel();
         orderRepository.save(order);
     }
 
     double deliveryFeeFor(Restaurant restaurant, Address deliveryAddress)
     {
-        return districtRepository.findByName(restaurant.getDistrict())
-                .map(district -> district.deliveryFeeTo(deliveryAddress.district()).orElse(restaurant.getDeliveryFee()))
-                .orElseGet(restaurant::getDeliveryFee);
+        Optional<District> result = districtRepository.findByName(restaurant.getDistrict());
+        if (result.isEmpty())
+        {
+            return restaurant.getDeliveryFee();
+        }
+        District district = result.get();
+        return district.deliveryFeeTo(deliveryAddress.district());
     }
 
     public List<Order> getOrders()

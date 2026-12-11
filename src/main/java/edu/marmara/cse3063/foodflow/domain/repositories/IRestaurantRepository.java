@@ -6,7 +6,7 @@ import java.util.ArrayList;
 
 public interface IRestaurantRepository
 {
-    ArrayList<Restaurant> getAllRestaurants();
+    ArrayList<Restaurant> findAll();
     Restaurant getRestaurantById(String id);
     void save(Restaurant restaurant);
 }

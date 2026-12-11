@@ -277,10 +277,10 @@ class RestaurantConsoleUITest
         }
 
         @Override
-        public ArrayList<Restaurant> getAllRestaurants()
+        public ArrayList<Restaurant> findAll()
         {
             allCalls++;
-            return super.getAllRestaurants();
+            return super.findAll();
         }
     }
 }

@@ -15,8 +15,7 @@ public final class ConsoleUI
 
     public ConsoleUI(ConsoleInput input, PrintStream output)
     {
-        Objects.requireNonNull(input, "input");
-        this.output = Objects.requireNonNull(output, "output");
+        this.output = output;
 
         ConsoleRenderer renderer = new ConsoleRenderer(output);
         Clock clock = Clock.systemDefaultZone();

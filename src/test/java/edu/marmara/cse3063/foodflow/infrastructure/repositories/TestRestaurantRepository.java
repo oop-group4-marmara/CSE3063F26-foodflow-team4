@@ -20,7 +20,7 @@ public class TestRestaurantRepository implements IRestaurantRepository
     }
 
     @Override
-    public ArrayList<Restaurant> getAllRestaurants()
+    public ArrayList<Restaurant> findAll()
     {
         return new ArrayList<>(restaurants.values());
     }
