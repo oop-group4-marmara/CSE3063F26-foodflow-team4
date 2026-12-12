@@ -57,8 +57,8 @@ class OrderConsoleUITest
         assertTrue(receipt.contains("Restaurant: Kebapçı Mehmet"));
         assertTrue(receipt.contains("2 x Adana Kebap @ 180.00 TL = 360.00 TL"));
         assertTrue(receipt.contains("Subtotal: 360.00 TL"));
-        assertTrue(receipt.contains("Delivery fee: 25.00 TL"));
-        assertTrue(receipt.contains("Total: 385.00 TL"));
+        assertTrue(receipt.contains("Delivery fee: 29.00 TL"));
+        assertTrue(receipt.contains("Total: 389.00 TL"));
         assertTrue(receipt.contains("Delivery address: Moda Street, Kadıköy"));
         assertTrue(receipt.contains("Payment method: Cash on delivery"));
         assertTrue(receipt.contains("Your cart is empty."));
@@ -88,13 +88,14 @@ class OrderConsoleUITest
     }
 
     @Test
-    void customerMenuRejectsTheRemovedCancelOption() throws Exception
+    void customerMenuShowsStatusAndCourierInOrderHistoryAndRejectsRemovedCancelOption() throws Exception
     {
         String output = run(ADD_KEBAB_TO_CART + "3\ny\n6\n5\n0\n");
 
         assertFalse(output.contains("6. Cancel order"));
         assertTrue(output.contains("Please enter one of the available options."));
         assertTrue(output.contains("Order #1 - Kebapçı Mehmet - PLACED"));
+        assertTrue(output.contains("Courier: Unassigned"));
     }
 
     private String run(String script)
@@ -107,5 +108,4 @@ class OrderConsoleUITest
         }
         return bytes.toString(StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
-
 }

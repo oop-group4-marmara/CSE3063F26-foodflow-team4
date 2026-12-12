@@ -95,11 +95,6 @@ public class Cart
         restaurant = null;
     }
 
-    public double getDeliveryFee()
-    {
-        return restaurant == null ? 0.0 : restaurant.getDeliveryFee();
-    }
-
     public double getSubtotal()
     {
         double subtotal = 0.0;
@@ -108,10 +103,5 @@ public class Cart
             subtotal += line.getLineTotal();
         }
         return subtotal;
-    }
-
-    public double getTotal()
-    {
-        return getSubtotal() + getDeliveryFee();
     }
 }

@@ -15,6 +15,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JsonReferenceDataLoaderTest
 {
@@ -32,9 +33,66 @@ class JsonReferenceDataLoaderTest
         for (Restaurant restaurant : restaurants.values())
         {
             items += restaurant.getMenuItems().size();
+            assertTrue(restaurant.getMinimumBasket() >= 0.0);
+            assertFalse(restaurant.getOpeningHours().isEmpty());
         }
         assertEquals(6, restaurants.size());
         assertEquals(35, items);
+    }
+
+    @Test
+    void loadsRestaurantMinimumBasketAndOpeningHours() throws Exception
+    {
+        Files.writeString(tempDir.resolve("restaurants.json"), """
+                {
+                  "restaurants": [
+                    {
+                      "id": "R01",
+                      "name": "Test Kitchen",
+                      "cuisine": "Turkish",
+                      "district": "Kadıköy",
+                      "deliveryFee": 25.0,
+                      "minimumBasket": 150.0,
+                      "openingHours": {
+                        "MONDAY": { "opensAt": "09:00", "closesAt": "22:00" },
+                        "TUESDAY": null
+                      },
+                      "menu": [
+                        { "id": "M1", "name": "Kebap", "category": "Main", "price": 180.0 }
+                      ]
+                    }
+                  ]
+                }
+                """);
+
+        Map<String, Restaurant> restaurants = new JsonReferenceDataLoader(tempDir).loadRestaurants();
+        Restaurant loaded = restaurants.get("R01");
+
+        assertEquals(150.0, loaded.getMinimumBasket());
+        assertEquals(1, loaded.getOpeningHours().size());
+    }
+
+    @Test
+    void negativeMinimumBasketIsRefused() throws Exception
+    {
+        Files.writeString(tempDir.resolve("restaurants.json"), """
+                {
+                  "restaurants": [
+                    {
+                      "id": "R01",
+                      "name": "Test Kitchen",
+                      "cuisine": "Turkish",
+                      "district": "Kadıköy",
+                      "deliveryFee": 25.0,
+                      "minimumBasket": -10.0,
+                      "openingHours": {},
+                      "menu": []
+                    }
+                  ]
+                }
+                """);
+
+        assertThrows(UncheckedIOException.class, () -> new JsonReferenceDataLoader(tempDir).loadRestaurants());
     }
 
     @Test

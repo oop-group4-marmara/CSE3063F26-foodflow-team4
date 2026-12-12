@@ -68,6 +68,7 @@ final class OrderMenu
                 output.println();
                 output.println("Order #" + order.getOrderNumber() + " - " + order.getRestaurant().getName()
                         + " - " + order.getStatus());
+                output.println("Courier: " + (order.getCourierId() == null ? "Unassigned" : order.getCourierId()));
                 renderer.printOrderLines(order.getLines());
                 renderer.printAmount("Total", order.getTotal());
             }
