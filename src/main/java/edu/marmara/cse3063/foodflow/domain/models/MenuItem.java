@@ -1,6 +1,5 @@
 package edu.marmara.cse3063.foodflow.domain.models;
 
-import java.util.Objects;
 
 public class MenuItem
 {
@@ -13,11 +12,11 @@ public class MenuItem
 
     public MenuItem(String id, String name, String category, double price)
     {
-        this.id = Objects.requireNonNull(id, "id");
-        if (id.isBlank())
+        if (id == null || id.isBlank())
         {
             throw new IllegalArgumentException("id must not be blank.");
         }
+        this.id = id;
         setName(name);
         setCategory(category);
         setPrice(price);
@@ -35,7 +34,11 @@ public class MenuItem
 
     public final void setName(String name)
     {
-        this.name = Objects.requireNonNull(name, "name");
+        if (name == null)
+        {
+            throw new IllegalArgumentException("Name cannot be null.");
+        }
+        this.name = name;
     }
 
     public String getCategory()
@@ -45,7 +48,11 @@ public class MenuItem
 
     public final void setCategory(String category)
     {
-        this.category = Objects.requireNonNull(category, "category");
+        if (category == null)
+        {
+            throw new IllegalArgumentException("Category cannot be null.");
+        }
+        this.category = category;
     }
 
     public double getPrice()
