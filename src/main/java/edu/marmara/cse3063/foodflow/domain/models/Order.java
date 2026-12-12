@@ -3,7 +3,6 @@ package edu.marmara.cse3063.foodflow.domain.models;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Objects;
 
 public class Order
 {
@@ -36,8 +35,12 @@ public class Order
                  int preparationMinutes, String courierId)
     {
         this(orderNumber, customer, restaurant, deliveryAddress, lines, paymentMethod, deliveryFee);
-        this.status = Objects.requireNonNull(status, "status");
-        this.placedAt = Objects.requireNonNull(placedAt, "placedAt");
+        if (status == null || placedAt == null)
+        {
+            throw new IllegalArgumentException("Status and placed time are required.");
+        }
+        this.status = status;
+        this.placedAt = placedAt;
         this.acceptedAt = acceptedAt;
         this.preparationMinutes = preparationMinutes;
         this.courierId = courierId;

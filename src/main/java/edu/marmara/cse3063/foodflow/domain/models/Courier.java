@@ -4,7 +4,6 @@ import edu.marmara.cse3063.foodflow.domain.repositories.ICourierRepository;
 import edu.marmara.cse3063.foodflow.domain.repositories.IDistrictRepository;
 import edu.marmara.cse3063.foodflow.domain.repositories.IOrderRepository;
 
-import java.util.Objects;
 import java.util.Optional;
 
 public class Courier {
@@ -29,7 +28,10 @@ public class Courier {
     }
 
     public static void setRepository(ICourierRepository couriers) {
-        repository = Objects.requireNonNull(couriers, "couriers");
+        if (couriers == null) {
+            throw new IllegalArgumentException("Courier repository cannot be null.");
+        }
+        repository = couriers;
     }
 
     public static void setRepositories(ICourierRepository couriers, IOrderRepository orders,
