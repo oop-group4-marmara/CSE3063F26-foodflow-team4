@@ -174,7 +174,7 @@ public class Customer
             throw new IllegalArgumentException("Restaurant not found.");
         }
 
-        if (restaurant.isClosed(clock)) {
+        if (!restaurant.isOpen(clock)) {
             throw new IllegalStateException("Restaurant is closed.");
         }
 

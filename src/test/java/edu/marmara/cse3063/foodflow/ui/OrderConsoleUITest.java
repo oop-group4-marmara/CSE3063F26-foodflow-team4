@@ -21,6 +21,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
+import edu.marmara.cse3063.foodflow.domain.models.District;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -39,7 +41,7 @@ class OrderConsoleUITest
                 new ArrayList<>(List.of(kebab)));
         var restaurants = new TestRestaurantRepository(restaurant);
         Customer.setRepositories(customers, restaurants,
-                new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository());
+                new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository(Map.of("Kadıköy", new District("Kadıköy", Map.of(), 2.0))));
         Restaurant.setRepository(restaurants);
         customers.save(new Customer("Alice", "alice@example.com", new Address("Kadıköy", "Moda Street")));
     }

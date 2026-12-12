@@ -34,7 +34,7 @@ public class Order
                  ArrayList<OrderLine> lines, PaymentMethod paymentMethod, double deliveryFee,
                  OrderStatus status, LocalDateTime placedAt, LocalDateTime acceptedAt,
                  int preparationMinutes, String courierId)
-                {
+    {
         this(orderNumber, customer, restaurant, deliveryAddress, lines, paymentMethod, deliveryFee,
             status, placedAt, acceptedAt, preparationMinutes, courierId, null);
     }
@@ -43,7 +43,7 @@ public class Order
                  ArrayList<OrderLine> lines, PaymentMethod paymentMethod, double deliveryFee,
                  OrderStatus status, LocalDateTime placedAt, LocalDateTime acceptedAt,
                  int preparationMinutes, String courierId, String rejectionReason)
-                {
+    {
         this(orderNumber, customer, restaurant, deliveryAddress, lines, paymentMethod, deliveryFee);
         if (status == null || placedAt == null)
         {
@@ -155,7 +155,7 @@ public class Order
         }
 
         if (clock == null)
-{
+        {
             throw new IllegalArgumentException("Clock cannot be null.");
         }
 

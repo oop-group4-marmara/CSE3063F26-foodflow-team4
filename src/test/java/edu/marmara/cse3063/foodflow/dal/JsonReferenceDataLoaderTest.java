@@ -54,7 +54,7 @@ class JsonReferenceDataLoaderTest
                       "deliveryFee": 25.0,
                       "minimumBasket": 150.0,
                       "openingHours": {
-                        "MONDAY": { "opensAt": "09:00", "closesAt": "22:00" },
+                        "MONDAY": "09:00-22:00",
                         "TUESDAY": null
                       },
                       "menu": [

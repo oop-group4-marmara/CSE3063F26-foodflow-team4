@@ -47,6 +47,12 @@ public class Restaurant
 
     public Restaurant(String id, String name, String cuisine, String city, String district, double deliveryFee, ArrayList<MenuItem> menuItems) //for creating a restaurant with a ready menu
     {
+        this(id, name, cuisine, city, district, deliveryFee, 0.0, allDaySchedule(), menuItems);
+    }
+
+    public Restaurant(String id, String name, String cuisine, String city, String district, double deliveryFee,
+                      double minimumBasket, Map<DayOfWeek, OpeningHours> openingHours, ArrayList<MenuItem> menuItems)
+    {
         this.id = requireText(id, "id");
         setName(name);
         setCuisine(cuisine);

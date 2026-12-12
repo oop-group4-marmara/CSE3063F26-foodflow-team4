@@ -20,6 +20,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import edu.marmara.cse3063.foodflow.domain.models.District;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -42,7 +43,8 @@ class OrderRepositoryTest
         var customers = new SqliteCustomerRepository(database);
         customers.save(customer);
         repository = new SqliteOrderRepository(database, customers, restaurants);
-        Customer.setRepositories(customers, restaurants, repository, new JsonDistrictRepository());
+        Customer.setRepositories(customers, restaurants, repository,
+                new JsonDistrictRepository(Map.of("Moda", new District("Moda", Map.of(), 2.0))));
     }
 
     private Order place(String restaurantId)

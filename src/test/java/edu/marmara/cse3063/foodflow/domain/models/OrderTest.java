@@ -52,7 +52,7 @@ class OrderTest
                 new ArrayList<>(List.of(kebab, ayran)));
         restaurants = new TestRestaurantRepository(restaurant);
         Customer.setRepositories(customers, restaurants,
-                new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository());
+                new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository(Map.of("Kadıköy", new District("Kadıköy", Map.of("Beşiktaş", 9.5), 2.0))));
     }
 
     private void fillCart()
@@ -157,7 +157,7 @@ class OrderTest
             {
                 throw new IllegalStateException("Save failed");
             }
-        }, new JsonDistrictRepository());
+        }, new JsonDistrictRepository(Map.of("Kadıköy", new District("Kadıköy", Map.of("Beşiktaş", 9.5), 2.0))));
 
         assertThrows(IllegalStateException.class, () -> customer.placeOrder(CASH, CLOCK));
         assertEquals(2, customer.getCart().getLines().size());

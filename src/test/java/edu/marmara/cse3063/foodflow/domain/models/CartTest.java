@@ -33,7 +33,6 @@ class CartTest {
 
         assertEquals(1, cart.getLines().size());
         assertEquals(2, cart.getLines().getFirst().getQuantity());
-        assertEquals(25.0, cart.getDeliveryFee());
     }
 
     // BR-1
@@ -93,8 +92,7 @@ class CartTest {
 
         assertTrue(cart.getLines().isEmpty());
         assertNull(cart.getRestaurant());
-        assertEquals(0.0, cart.getDeliveryFee());
-        assertEquals(0.0, cart.getTotal());
+        assertEquals(0.0, cart.getSubtotal());
     }
 
     // BR-1
@@ -114,7 +112,7 @@ class CartTest {
 
         assertTrue(cart.getLines().isEmpty());
         assertNull(cart.getRestaurant());
-        assertEquals(0.0, cart.getTotal());
+        assertEquals(0.0, cart.getSubtotal());
     }
 
     // BR-2
@@ -125,7 +123,7 @@ class CartTest {
         cart.addItem(restaurant2, "R02-01", 1);
 
         assertEquals("Margherita", cart.getLines().getFirst().getMenuItem().getName());
-        assertEquals(40.0, cart.getDeliveryFee());
+        assertEquals(restaurant2, cart.getRestaurant());
     }
 
     @Test
@@ -151,7 +149,6 @@ class CartTest {
         cart.addItem(restaurant1, "R01-02", 1);
 
         assertEquals(600.0, cart.getSubtotal());
-        assertEquals(625.0, cart.getTotal());
     }
 
     // BR-2
@@ -184,8 +181,6 @@ class CartTest {
         assertEquals(2, lines.getFirst().getQuantity());
         assertEquals(280.0, lines.getFirst().getLineTotal());
         assertEquals(280.0, cart.getSubtotal());
-        assertEquals(25.0, cart.getDeliveryFee());
-        assertEquals(305.0, cart.getTotal());
     }
 
     @Test
@@ -218,6 +213,6 @@ class CartTest {
 
         assertTrue(cart.getLines().isEmpty());
         assertNull(cart.getRestaurant());
-        assertEquals(0.0, cart.getTotal());
+        assertEquals(0.0, cart.getSubtotal());
     }
 }

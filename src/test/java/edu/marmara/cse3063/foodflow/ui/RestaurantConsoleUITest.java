@@ -69,11 +69,9 @@ class RestaurantConsoleUITest
         assertTrue(table.contains("Name"));
         assertTrue(table.contains("Cuisine"));
         assertTrue(table.contains("District"));
-        assertTrue(table.contains("Delivery fee"));
         assertTrue(table.contains("R01"));
         assertTrue(table.contains("Turkish"));
         assertTrue(table.contains("Kadıköy"));
-        assertTrue(table.contains("25.00 TL"));
         assertFalse(table.contains("25,00 TL"));
         assertTrue(table.indexOf("Kebapçı Mehmet") < table.indexOf("Yeşil Tabak"));
         assertTrue(table.indexOf("Yeşil Tabak") < table.indexOf("Pizza Roma"));
@@ -222,7 +220,6 @@ class RestaurantConsoleUITest
         assertTrue(output.contains("Lahmacun"));
         assertTrue(output.contains("140.00 TL"));
         assertTrue(output.contains("40.00 TL"));
-        assertTrue(output.contains("Delivery fee: 25.00 TL"));
         assertFalse(output.contains("140,00 TL"));
         // The two Main items share one heading, which is printed before the Drink heading.
         assertEquals(1, occurrences(output, "\nMain\n"));

@@ -194,7 +194,7 @@ public class JsonReferenceDataLoader implements IReferenceDataLoader
     /**
      * Parses opening intervals keyed by weekday i.e "MONDAY", "TUESDAY" etc. into a schedule map
      *
-     * @param hoursObject JSON object mapping weekday names to opening intervals
+     * @param hoursObject JSON object mapping weekday names to "HH:MM-HH:MM" intervals
      * @return the parsed schedule
      * @throws IllegalArgumentException if a weekday or interval value is invalid
      */
@@ -205,9 +205,12 @@ public class JsonReferenceDataLoader implements IReferenceDataLoader
             if (entry.getValue().isJsonNull()) {
                 continue;
             }
-            JsonObject interval = object(entry.getValue(), entry.getKey());
-            LocalTime opensAt = LocalTime.parse(text(interval.get("opensAt"), "opensAt"));
-            LocalTime closesAt = LocalTime.parse(text(interval.get("closesAt"), "closesAt"));
+            String[] interval = text(entry.getValue(), entry.getKey()).split("-");
+            if (interval.length != 2) {
+                throw new IllegalArgumentException(entry.getKey() + " must look like HH:MM-HH:MM.");
+            }
+            LocalTime opensAt = LocalTime.parse(interval[0].strip());
+            LocalTime closesAt = LocalTime.parse(interval[1].strip());
             schedule.put(day, new Restaurant.OpeningHours(opensAt, closesAt));
         }
         return schedule;
