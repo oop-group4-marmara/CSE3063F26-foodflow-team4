@@ -67,7 +67,7 @@ public class Restaurant
         {
             throw new IllegalArgumentException("Restaurant ID must not be blank.");
         }
-        return repository.getRestaurantById(id.strip());
+        return repository.findById(id.strip()).orElse(null);
     }
 
     public static Restaurant requireById(String id)

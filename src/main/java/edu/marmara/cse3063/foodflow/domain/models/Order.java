@@ -30,6 +30,19 @@ public class Order
                 PaymentMethod.CASH_ON_DELIVERY, restaurant.getDeliveryFee());
     }
 
+    public Order(long orderNumber, Customer customer, Restaurant restaurant, Address deliveryAddress,
+                 ArrayList<OrderLine> lines, PaymentMethod paymentMethod, double deliveryFee,
+                 OrderStatus status, LocalDateTime placedAt, LocalDateTime acceptedAt,
+                 int preparationMinutes, String courierId)
+    {
+        this(orderNumber, customer, restaurant, deliveryAddress, lines, paymentMethod, deliveryFee);
+        this.status = Objects.requireNonNull(status, "status");
+        this.placedAt = Objects.requireNonNull(placedAt, "placedAt");
+        this.acceptedAt = acceptedAt;
+        this.preparationMinutes = preparationMinutes;
+        this.courierId = courierId;
+    }
+
     private Order(long orderNumber, Customer customer, Restaurant restaurant, Address deliveryAddress,
                   ArrayList<OrderLine> lines, PaymentMethod paymentMethod, double deliveryFee)
     {
