@@ -4,19 +4,31 @@ import edu.marmara.cse3063.foodflow.domain.repositories.ICourierRepository;
 import edu.marmara.cse3063.foodflow.domain.repositories.IDistrictRepository;
 import edu.marmara.cse3063.foodflow.domain.repositories.IOrderRepository;
 
+import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.Optional;
 
+/**
+ * A courier with a current district, an online state and at most one active order.
+ *
+ * <p>As a GRASP Information Expert, the courier knows whether it is online and which order it
+ * holds, so it decides whether it can go offline, be assigned, pick up or deliver.
+ */
 public class Courier {
+    private static final Comparator<Order> OLDEST_WAITING_FIRST = Comparator
+            .comparing(Order::getAcceptedAt, Comparator.nullsLast(Comparator.<LocalDateTime>naturalOrder()))
+            .thenComparingLong(Order::getOrderNumber);
+
     private static ICourierRepository repository;
     private static IOrderRepository orderRepository;
     private static IDistrictRepository districtRepository;
 
     private final String id;
     private final String name;
-    private final String district;
     private final String pin;
-    private final boolean online;
-    private final Optional<Integer> activeOrderId;
+    private String district;
+    private boolean online;
+    private Integer activeOrderId;
 
     public Courier(String id, String name, String district, String pin, boolean online, Integer activeOrderId) {
         this.id = id;
@@ -24,7 +36,7 @@ public class Courier {
         this.district = district;
         this.pin = pin;
         this.online = online;
-        this.activeOrderId = Optional.ofNullable(activeOrderId);
+        this.activeOrderId = activeOrderId;
     }
 
     public static void setRepository(ICourierRepository couriers) {
@@ -42,6 +54,14 @@ public class Courier {
         repository = couriers;
         orderRepository = orders;
         districtRepository = districts;
+    }
+
+    public static Optional<Courier> authenticate(String courierId, String pin) {
+        if (courierId == null || courierId.isBlank() || pin == null) {
+            return Optional.empty();
+        }
+        return repository.findById(courierId.strip())
+                .filter(courier -> pin.equals(courier.getPin()));
     }
 
     public static Optional<Courier> assignBestCourier(int orderId, String restaurantDistrict) {
@@ -73,23 +93,131 @@ public class Courier {
         }
 
         Order order = foundOrder.get();
-        order.assignCourier(best.getId());
+        best.getAssignedTo(order);
         orderRepository.save(order);
-        Courier assigned = new Courier(best.id, best.name, best.district, best.pin, true, orderId);
-        repository.save(assigned);
-        return Optional.of(assigned);
+        repository.save(best);
+        return Optional.of(best);
+    }
+
+    /**
+     * Sets the courier online or offline. A courier who comes online without an active order is
+     * assigned the oldest waiting order.
+     *
+     * @param online the requested status
+     * @return the order assigned when the courier came online, or an empty result
+     * @throws IllegalStateException if the courier goes offline with an active order
+     */
+    public Optional<Order> setOnlineStatus(boolean online) {
+        if (!online && hasActiveJob()) {
+            throw new IllegalStateException("Finish the active order before going offline.");
+        }
+        boolean cameOnline = online && !this.online;
+        this.online = online;
+
+        Optional<Order> assigned = cameOnline ? takeOldestWaitingOrder() : Optional.empty();
+        repository.save(this);
+        return assigned;
+    }
+
+    /**
+     * Picks up the courier's active order.
+     *
+     * @param orderId the order number
+     * @throws IllegalStateException if the order is not this courier's active order or is not READY
+     */
+    public void pickUpOrder(int orderId) {
+        Order order = loadOwnJob(orderId, "pick up");
+        order.markPickedUp(id);
+        orderRepository.save(order);
+    }
+
+    /**
+     * Delivers the courier's active order, moves the courier to the delivery district and assigns
+     * the oldest waiting order.
+     *
+     * @param orderId the order number
+     * @return the next assigned order, or an empty result
+     * @throws IllegalStateException if the order is not this courier's active order or is not PICKED_UP
+     */
+    public Optional<Order> deliverOrder(int orderId) {
+        Order order = loadOwnJob(orderId, "deliver");
+        order.markDelivered();
+        district = order.getDeliveryAddress().district();
+        activeOrderId = null;
+        orderRepository.save(order);
+
+        Optional<Order> next = takeOldestWaitingOrder();
+        repository.save(this);
+        return next;
+    }
+
+    /**
+     * Assigns the order to this courier without saving either of them.
+     *
+     * @param order an order waiting for a courier
+     * @throws IllegalStateException if the courier is offline or already has an active order
+     */
+    public void getAssignedTo(Order order) {
+        if (order == null) {
+            throw new IllegalArgumentException("Order cannot be null.");
+        }
+        if (!online) {
+            throw new IllegalStateException("An offline courier cannot be assigned an order.");
+        }
+        if (hasActiveJob()) {
+            throw new IllegalStateException("Courier " + id + " already has an active order.");
+        }
+        order.assignCourier(id);
+        activeOrderId = Math.toIntExact(order.getOrderNumber());
+    }
+
+    /**
+     * Looks up the courier's active order.
+     *
+     * @return the active order, or an empty result if the courier has none
+     */
+    public Optional<Order> getActiveJob() {
+        if (activeOrderId == null) {
+            return Optional.empty();
+        }
+        return orderRepository.findById(activeOrderId);
+    }
+
+    private Optional<Order> takeOldestWaitingOrder() {
+        if (!isAvailable()) {
+            return Optional.empty();
+        }
+        Optional<Order> oldest = orderRepository.findWaitingOrders().stream()
+                .filter(Order::isWaitingForCourier)
+                .min(OLDEST_WAITING_FIRST);
+        oldest.ifPresent(order -> {
+            getAssignedTo(order);
+            orderRepository.save(order);
+        });
+        return oldest;
+    }
+
+    private Order loadOwnJob(int orderId, String action) {
+        if (activeOrderId == null) {
+            throw new IllegalStateException("No active order to " + action + ".");
+        }
+        if (activeOrderId != orderId) {
+            throw new IllegalStateException("Only the assigned courier can " + action + " order " + orderId + ".");
+        }
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new IllegalStateException("The active order could not be found."));
+        if (!id.equals(order.getCourierId())) {
+            throw new IllegalStateException("Only the assigned courier can " + action + " order " + orderId + ".");
+        }
+        return order;
+    }
+
+    private boolean hasActiveJob() {
+        return activeOrderId != null;
     }
 
     public boolean isAvailable() {
-        return online && activeOrderId.isEmpty();
-    }
-
-    public static Optional<Courier> authenticate(String courierId, String pin) {
-        if (courierId == null || courierId.isBlank() || pin == null) {
-            return Optional.empty();
-        }
-        return repository.findById(courierId.strip())
-                .filter(courier -> pin.equals(courier.getPin()));
+        return online && !hasActiveJob();
     }
 
     public String getId() {
@@ -113,6 +241,6 @@ public class Courier {
     }
 
     public Optional<Integer> getActiveOrderId() {
-        return activeOrderId;
+        return Optional.ofNullable(activeOrderId);
     }
 }

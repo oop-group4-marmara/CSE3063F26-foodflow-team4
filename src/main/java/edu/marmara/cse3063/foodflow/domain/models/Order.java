@@ -140,6 +140,22 @@ public class Order
         status = OrderStatus.READY;
     }
 
+    public void markPickedUp(String courierId)
+    {
+        if (this.courierId == null || !this.courierId.equals(courierId))
+        {
+            throw new IllegalStateException("Only the assigned courier can pick up this order.");
+        }
+        if (status != OrderStatus.READY) throw new IllegalStateException("Only a READY order can be picked up.");
+        status = OrderStatus.PICKED_UP;
+    }
+
+    public void markDelivered()
+    {
+        if (status != OrderStatus.PICKED_UP) throw new IllegalStateException("Only a PICKED_UP order can be delivered.");
+        status = OrderStatus.DELIVERED;
+    }
+
     public void assignCourier(String courierId)
     {
         if (!isWaitingForCourier()) throw new IllegalStateException("This order is not waiting for a courier.");
