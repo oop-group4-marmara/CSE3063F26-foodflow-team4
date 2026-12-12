@@ -26,14 +26,6 @@ public class OwnerMenu
     private final Clock clock;
     private final AuditLogger logger;
 
-    /**
-     * Creates the menu.
-     *
-     * @param input  console input shared with the rest of the console application
-     * @param output where messages are written
-     * @param clock  the application clock
-     * @param logger where operations and refusals are recorded
-     */
     public OwnerMenu(ConsoleInput input, PrintStream output, Clock clock, AuditLogger logger)
     {
         if (input == null || output == null || clock == null || logger == null)

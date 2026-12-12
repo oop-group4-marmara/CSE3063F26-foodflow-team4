@@ -18,13 +18,6 @@ public class CourierMenu
     private final PrintStream output;
     private final AuditLogger logger;
 
-    /**
-     * Creates the menu.
-     *
-     * @param input  console input shared with the rest of the console application
-     * @param output where messages are written
-     * @param logger where operations and refusals are recorded
-     */
     public CourierMenu(ConsoleInput input, PrintStream output, AuditLogger logger)
     {
         if (input == null || output == null || logger == null)
