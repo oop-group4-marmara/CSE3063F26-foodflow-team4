@@ -2,7 +2,12 @@ package edu.marmara.cse3063.foodflow.domain.models;
 
 import edu.marmara.cse3063.foodflow.domain.repositories.IRestaurantRepository;
 
+import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -11,6 +16,19 @@ import java.util.Objects;
 
 public class Restaurant
 {
+    /**
+     * Represents a daily opening interval where opensAt is inclusive and closesAt is exclusive.
+     * An interval with closesAt earlier than opensAt wraps past midnight into the next day.
+     */
+    public record OpeningHours(LocalTime opensAt, LocalTime closesAt)
+    {
+        public OpeningHours {
+            if (opensAt.equals(closesAt)) {
+                throw new IllegalArgumentException("Opening and closing times cannot be equal.");
+            }
+        }
+    }
+
     private static IRestaurantRepository repository;
     private final String id;
     private String name;
@@ -18,6 +36,8 @@ public class Restaurant
     private String city;
     private String district;
     private double deliveryFee;
+    private double minimumBasket;
+    private final Map<DayOfWeek, OpeningHours> openingHours;
     private final ArrayList<MenuItem> menuItems;
 
     public Restaurant(String id, String name, String cuisine, String city, String district, double deliveryFee)
@@ -27,12 +47,25 @@ public class Restaurant
 
     public Restaurant(String id, String name, String cuisine, String city, String district, double deliveryFee, ArrayList<MenuItem> menuItems) //for creating a restaurant with a ready menu
     {
+        this(id, name, cuisine, city, district, deliveryFee, 0.0, allDaySchedule(), menuItems);
+    }
+
+    public Restaurant(String id, String name, String cuisine, String city, String district, double deliveryFee,
+                      double minimumBasket, Map<DayOfWeek, OpeningHours> openingHours, ArrayList<MenuItem> menuItems)
+    {
         this.id = requireText(id, "id");
         setName(name);
         setCuisine(cuisine);
         setCity(city);
         setDistrict(district);
         setDeliveryFee(deliveryFee);
+        setMinimumBasket(minimumBasket);
+
+        if (openingHours == null) {
+            throw new IllegalArgumentException("Opening hours cannot be null.");
+        }
+
+        this.openingHours = Map.copyOf(openingHours);
         if (menuItems == null)
         {
             throw new IllegalArgumentException("Menu items cannot be null.");
@@ -45,6 +78,14 @@ public class Restaurant
                 throw new IllegalArgumentException("Menu item cannot be null.");
             }
         }
+    }
+
+    private static Map<DayOfWeek, OpeningHours> allDaySchedule() {
+        Map<DayOfWeek, OpeningHours> schedule = new EnumMap<>(DayOfWeek.class);
+        for (DayOfWeek day : DayOfWeek.values()) {
+            schedule.put(day, new OpeningHours(LocalTime.MIN, LocalTime.MAX));
+        }
+        return schedule;
     }
 
     public static void setRepository(IRestaurantRepository restaurants)
@@ -189,6 +230,21 @@ public class Restaurant
         this.deliveryFee = deliveryFee;
     }
 
+    public double getMinimumBasket() {
+        return minimumBasket;
+    }
+
+    public final void setMinimumBasket(double minimumBasket) {
+        if (!Double.isFinite(minimumBasket) || minimumBasket < 0.0) {
+            throw new IllegalArgumentException("Minimum basket must be finite and non-negative.");
+        }
+        this.minimumBasket = minimumBasket;
+    }
+
+    public Map<DayOfWeek, OpeningHours> getOpeningHours() {
+        return openingHours;
+    }
+
     public ArrayList<MenuItem> getMenuItems()
     {
         return new ArrayList<>(menuItems);
@@ -274,5 +330,44 @@ public class Restaurant
             throw new IllegalArgumentException(fieldName + " must not be blank.");
         }
         return value;
+    }
+
+    /**
+     * Checks whether the restaurant is open at the time provided by clock.
+     * Opening times are inclusive and closing times are exclusive. A missing
+     * schedule for the current day is treated as closed, except for the previous
+     * day's overnight interval.
+     *
+     * @param clock supplies the current time and the zone used to determine the day
+     * @return true if the restaurant is open; false otherwise
+     * @throws IllegalArgumentException if clock is null
+     */
+    public boolean isOpen(Clock clock) {
+        if (clock == null) {
+            throw new IllegalArgumentException("Clock cannot be null.");
+        }
+
+        var now = LocalDateTime.now(clock);
+        var time = now.toLocalTime();
+        var today = openingHours.get(now.getDayOfWeek());
+
+        if (today != null) {
+            if (today.closesAt().isAfter(today.opensAt())
+                    && !time.isBefore(today.opensAt())
+                    && time.isBefore(today.closesAt())) {
+                return true;
+            }
+
+            if (today.closesAt().isBefore(today.opensAt())
+                    && !time.isBefore(today.opensAt()))
+            {
+                return true;
+            }
+        }
+
+        var yesterday = openingHours.get(now.getDayOfWeek().minus(1));
+        return yesterday != null
+                && yesterday.closesAt().isBefore(yesterday.opensAt())
+                && time.isBefore(yesterday.closesAt());
     }
 }

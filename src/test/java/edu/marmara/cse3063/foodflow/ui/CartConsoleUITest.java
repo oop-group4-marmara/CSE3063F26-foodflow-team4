@@ -21,6 +21,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
+import edu.marmara.cse3063.foodflow.domain.models.District;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -41,7 +43,7 @@ class CartConsoleUITest
         SqliteCustomerRepository customers = new SqliteCustomerRepository(database);
         customers.save(new Customer("Alice", "alice@example.com", new Address("Kadıköy", "Moda Street")));
         Customer.setRepositories(customers, restaurants,
-                new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository());
+                new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository(Map.of("Kadıköy", new District("Kadıköy", Map.of(), 2.0))));
         Restaurant.setRepository(restaurants);
     }
 
@@ -55,7 +57,6 @@ class CartConsoleUITest
         assertTrue(output.contains("4. View cart"));
         assertTrue(output.contains("R01-01   2 x Lahmacun @ 140.00 TL = 280.00 TL"));
         assertTrue(output.contains("Subtotal: 280.00 TL"));
-        assertTrue(output.contains("Total: 305.00 TL"));
     }
 
     @Test
@@ -105,7 +106,7 @@ class CartConsoleUITest
 
         assertTrue(output.contains("You have not placed any orders yet."));
         assertTrue(output.contains("Order #1 - Kebapçı Mehmet - PLACED"));
-        assertTrue(output.contains("Total: 305.00 TL"));
+        assertTrue(output.contains("Total: 309.00 TL"));
     }
 
     @Test

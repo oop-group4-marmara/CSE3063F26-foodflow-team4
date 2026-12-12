@@ -159,30 +159,56 @@ public class Customer
         return cart;
     }
 
-    public void addItemToCart(String restaurantId, String itemId, int quantity, Clock clock)
-    {
-        if (clock == null)
-        {
+    public void addItemToCart(String restaurantId, String itemId, int quantity, Clock clock) {
+        if (clock == null) {
             throw new IllegalArgumentException("Clock cannot be null.");
         }
-        if (restaurantId == null || restaurantId.isBlank())
-        {
+
+        if (restaurantId == null || restaurantId.isBlank()) {
             throw new IllegalArgumentException("Restaurant ID must not be blank.");
         }
+
         Restaurant restaurant = restaurantRepository.findById(restaurantId.strip()).orElse(null);
+        
+        if (restaurant == null) {
+            throw new IllegalArgumentException("Restaurant not found.");
+        }
+
+        if (!restaurant.isOpen(clock)) {
+            throw new IllegalStateException("Restaurant is closed.");
+        }
+
+        if (itemId == null || itemId.isBlank()) {
+            throw new IllegalArgumentException("Item ID must not be blank.");
+        }
+
         cart.addItem(restaurant, itemId, quantity);
     }
 
-    public Order placeOrder(String paymentMethod, Clock clock)
-    {
-        if (paymentMethod == null || !PaymentMethod.CASH_ON_DELIVERY.name().equals(paymentMethod.strip()))
-        {
+    public Order placeOrder(String paymentMethod, Clock clock) {
+        if (clock == null) {
+            throw new IllegalArgumentException("Clock cannot be null.");
+        }
+
+        if (paymentMethod == null
+            || !PaymentMethod.CASH_ON_DELIVERY.name().equals(paymentMethod.strip())) {
             throw new IllegalArgumentException("Cash on delivery is the supported payment method.");
         }
-        PaymentMethod payment = PaymentMethod.CASH_ON_DELIVERY;
-        LocalDateTime placedAt = LocalDateTime.now(clock);
-        Order order = Order.checkout(this, payment);
-        order.place(placedAt);
+
+        Restaurant restaurant = cart.getRestaurant();
+        if (restaurant != null && !restaurant.isOpen(clock)) {
+            throw new IllegalStateException("Restaurant is closed.");
+        }
+
+        Order order = Order.checkout(this, PaymentMethod.CASH_ON_DELIVERY);
+        restaurant = order.getRestaurant();
+
+        if (order.getSubtotal() < restaurant.getMinimumBasket()) {
+            throw new IllegalStateException(
+                "Minimum basket is " + restaurant.getMinimumBasket() + " TL.");
+        }
+
+        order.place(LocalDateTime.now(clock));
         orderRepository.save(order);
         cart.emptyCart();
         return order;
@@ -205,13 +231,13 @@ public class Customer
         orderRepository.save(order);
     }
 
-    double deliveryFeeFor(Restaurant restaurant, Address deliveryAddress)
-    {
+    double deliveryFeeFor(Restaurant restaurant, Address deliveryAddress) {
         Optional<District> result = districtRepository.findByName(restaurant.getDistrict());
-        if (result.isEmpty())
-        {
-            return restaurant.getDeliveryFee();
+        if (result.isEmpty()) {
+            throw new IllegalStateException(
+                restaurant.getDistrict() + " isn't found.");
         }
+
         District district = result.get();
         return district.calculateDeliveryFeeTo(deliveryAddress.district());
     }

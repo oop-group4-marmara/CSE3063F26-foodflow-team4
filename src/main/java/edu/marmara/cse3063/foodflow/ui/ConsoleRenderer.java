@@ -82,8 +82,6 @@ final class ConsoleRenderer
                     line.getQuantity(), item.getName(), item.getPrice(), line.getLineTotal()));
         }
         printAmount("Subtotal", cart.getSubtotal());
-        printAmount("Delivery fee", cart.getDeliveryFee());
-        printAmount("Total", cart.getTotal());
     }
 
     void printMenu(Restaurant restaurant)
@@ -105,20 +103,18 @@ final class ConsoleRenderer
                         item.getId(), item.getName(), item.getPrice()));
             }
         }
-        output.println();
-        printAmount("Delivery fee", restaurant.getDeliveryFee());
     }
 
     void printRestaurantTable(List<Restaurant> restaurants)
     {
         List<String[]> rows = new ArrayList<>();
-        rows.add(new String[]{"ID", "Name", "Cuisine", "District", "Delivery fee"});
+        rows.add(new String[]{"ID", "Name", "Cuisine", "District"});
         for (Restaurant restaurant : restaurants)
         {
             rows.add(new String[]{restaurant.getId(), restaurant.getName(), restaurant.getCuisine(),
-                    restaurant.getDistrict(), String.format(Locale.ROOT, "%.2f TL", restaurant.getDeliveryFee())});
+                    restaurant.getDistrict()});
         }
-        int[] widths = new int[5];
+        int[] widths = new int[4];
         for (String[] row : rows)
         {
             for (int column = 0; column < widths.length; column++)
@@ -127,7 +123,7 @@ final class ConsoleRenderer
             }
         }
         String format = "%-" + widths[0] + "s | %-" + widths[1] + "s | %-" + widths[2]
-                + "s | %-" + widths[3] + "s | %" + widths[4] + "s%n";
+                + "s | %-" + widths[3] + "s%n";
         for (String[] row : rows)
         {
             output.printf(Locale.ROOT, format, (Object[]) row);

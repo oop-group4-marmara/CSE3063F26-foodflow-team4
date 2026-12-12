@@ -26,7 +26,7 @@ public class SqliteOrderRepository implements IOrderRepository
             SELECT o.order_number, o.customer_email, o.restaurant_id, o.status,
                    o.payment_method, o.delivery_district, o.delivery_street, o.delivery_fee,
                    o.placed_at, o.accepted_at, o.preperation_minutes, o.courier_id,
-                   l.item_name, l.unit_price, l.quantity
+                   o.rejection_reason, l.item_name, l.unit_price, l.quantity
             FROM orders o
             LEFT JOIN order_lines l ON l.order_number = o.order_number
             """;
@@ -112,8 +112,8 @@ public class SqliteOrderRepository implements IOrderRepository
         String sql = """
                      INSERT INTO orders (customer_email, restaurant_id, courier_id, status, payment_method,
                                          delivery_district, delivery_street, delivery_fee, preperation_minutes,
-                                         placed_at, accepted_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                         placed_at, accepted_at, rejection_reason)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      RETURNING order_number
                      """;
         try (var statement = connection.prepareStatement(sql))
@@ -130,6 +130,7 @@ public class SqliteOrderRepository implements IOrderRepository
             statement.setString(10, order.getPlacedAt().toString());
             LocalDateTime acceptedAt = order.getAcceptedAt();
             statement.setString(11, acceptedAt == null ? null : acceptedAt.toString());
+            statement.setString(12, order.getRejectionReason());
             try (var rows = statement.executeQuery())
             {
                 if (!rows.next())
@@ -172,7 +173,7 @@ public class SqliteOrderRepository implements IOrderRepository
     {
         String sql = """
                      UPDATE orders
-                     SET status = ?, courier_id = ?, preperation_minutes = ?, accepted_at = ?
+                     SET status = ?, courier_id = ?, preperation_minutes = ?, accepted_at = ?, rejection_reason = ?
                      WHERE order_number = ?
                        AND CASE WHEN ? = 'CANCELLED' THEN status IN ('PLACED', 'CANCELLED')
                                 ELSE status <> 'CANCELLED'
@@ -186,8 +187,9 @@ public class SqliteOrderRepository implements IOrderRepository
             statement.setInt(3, order.getPreparationMinutes());
             LocalDateTime acceptedAt = order.getAcceptedAt();
             statement.setString(4, acceptedAt == null ? null : acceptedAt.toString());
-            statement.setInt(5, number);
-            statement.setString(6, status);
+            statement.setString(5, order.getRejectionReason());
+            statement.setInt(6, number);
+            statement.setString(7, status);
             if (statement.executeUpdate() != 1)
             {
                 throw new IllegalStateException("Order " + number + " is missing or its saved status prevents this update.");
@@ -275,6 +277,7 @@ public class SqliteOrderRepository implements IOrderRepository
         LocalDateTime acceptedAt = acceptedAtText == null ? null : LocalDateTime.parse(acceptedAtText);
         int preparationMinutes = rows.getInt("preperation_minutes");
         String courierId = rows.getString("courier_id");
+        String rejectionReason = rows.getString("rejection_reason");
 
         ArrayList<OrderLine> lines = new ArrayList<>();
         boolean hasRow;
@@ -291,7 +294,7 @@ public class SqliteOrderRepository implements IOrderRepository
         while (hasRow && rows.getLong("order_number") == number);
 
         orders.add(new Order(number, customer, restaurant, deliveryAddress, lines, paymentMethod, deliveryFee,
-                status, placedAt, acceptedAt, preparationMinutes, courierId));
+                status, placedAt, acceptedAt, preparationMinutes, courierId, rejectionReason));
         return hasRow;
     }
 

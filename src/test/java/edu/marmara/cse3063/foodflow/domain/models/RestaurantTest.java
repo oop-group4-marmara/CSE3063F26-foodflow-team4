@@ -7,11 +7,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -134,6 +141,37 @@ class RestaurantTest
     {
         assertThrows(IllegalArgumentException.class, () -> Restaurant.requireById(null));
         assertThrows(IllegalArgumentException.class, () -> Restaurant.requireById("   "));
+    }
+
+    @Test
+    void isOpenHandlesRegularOvernightAndMissingDaySchedules()
+    {
+        Map<DayOfWeek, Restaurant.OpeningHours> schedule = Map.of(
+                DayOfWeek.FRIDAY, new Restaurant.OpeningHours(LocalTime.of(10, 0), LocalTime.of(22, 0)),
+                DayOfWeek.SATURDAY, new Restaurant.OpeningHours(LocalTime.of(18, 0), LocalTime.of(2, 0)));
+        Restaurant place = new Restaurant("R10", "Night Kitchen", "Turkish", null, "Kadıköy", 25.0,
+                100.0, schedule, new ArrayList<>());
+
+        assertThrows(IllegalArgumentException.class, () -> place.isOpen(null));
+
+        // 2026-12-11 is Friday
+        assertFalse(place.isOpen(clockAt("2026-12-11T09:59:00Z")));
+        assertTrue(place.isOpen(clockAt("2026-12-11T10:00:00Z")));
+        assertFalse(place.isOpen(clockAt("2026-12-11T22:00:00Z")));
+
+        // 2026-12-12 is Saturday (18:00 -> Sunday 02:00)
+        assertFalse(place.isOpen(clockAt("2026-12-12T17:59:00Z")));
+        assertTrue(place.isOpen(clockAt("2026-12-12T23:30:00Z")));
+
+        // 2026-12-13 is Sunday (no Sunday entry, but Saturday overnight carries into 01:59)
+        assertTrue(place.isOpen(clockAt("2026-12-13T01:59:00Z")));
+        assertFalse(place.isOpen(clockAt("2026-12-13T02:00:00Z")));
+        assertFalse(place.isOpen(clockAt("2026-12-13T12:00:00Z")));
+    }
+
+    private static Clock clockAt(String isoInstant)
+    {
+        return Clock.fixed(Instant.parse(isoInstant), ZoneOffset.UTC);
     }
 
     private static List<String> names(Restaurant menu, String category)
