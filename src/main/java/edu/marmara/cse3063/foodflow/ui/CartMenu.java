@@ -12,12 +12,14 @@ final class CartMenu
     private final ConsoleInput input;
     private final ConsoleRenderer renderer;
     private final PrintStream output;
+    private final AuditLogger logger;
 
-    CartMenu(ConsoleInput input, ConsoleRenderer renderer, PrintStream output)
+    CartMenu(ConsoleInput input, ConsoleRenderer renderer, PrintStream output, AuditLogger logger)
     {
         this.input = input;
         this.renderer = renderer;
         this.output = output;
+        this.logger = logger;
     }
 
     boolean manage(Customer customer)
@@ -42,6 +44,7 @@ final class CartMenu
             {
                 cart.emptyCart();
                 output.println("The cart is now empty.");
+                logger.logOperation("customer " + customer.getEmail(), "Empty the cart", "");
                 continue;
             }
             output.println("Enter 0 to cancel.");
@@ -54,17 +57,23 @@ final class CartMenu
                 {
                     cart.changeQuantity(itemId.get(), 0);
                     output.println("The item was removed from the cart.");
+                    logger.logOperation("customer " + customer.getEmail(), "Remove an item", itemId.get().strip());
                     continue;
                 }
                 Optional<String> quantity = input.readLine("New quantity: ");
                 if (quantity.isEmpty()) return false;
                 if (quantity.get().strip().equals("0")) continue;
-                cart.changeQuantity(itemId.get(), RestaurantMenu.parseQuantity(quantity.get()));
+                int amount = RestaurantMenu.parseQuantity(quantity.get());
+                cart.changeQuantity(itemId.get(), amount);
                 output.println("The quantity was changed.");
+                logger.logOperation("customer " + customer.getEmail(), "Change a quantity",
+                        itemId.get().strip() + " x " + amount);
             }
             catch (IllegalArgumentException | IllegalStateException exception)
             {
                 output.println("Error: " + exception.getMessage());
+                logger.logRefusal("customer " + customer.getEmail(),
+                        choice.getAsInt() == 2 ? "Remove an item" : "Change a quantity", exception.getMessage());
             }
         }
     }

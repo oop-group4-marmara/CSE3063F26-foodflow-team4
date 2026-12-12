@@ -20,6 +20,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.Scanner;
 import java.util.stream.Stream;
@@ -29,6 +32,11 @@ import static org.junit.jupiter.api.Assertions.*;
 @Timeout(5)
 class ConsoleUITest
 {
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-20T18:30:00Z"), ZoneOffset.UTC);
+
+    @TempDir
+    Path logs;
+
     private DatabaseManager database;
 
     @BeforeEach
@@ -236,7 +244,10 @@ class ConsoleUITest
             var restaurants = new TestRestaurantRepository();
             Customer.setRepositories(customers, restaurants,
                     new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository());
-            new ConsoleUI(new ConsoleInput(scanner, output), output).run();
+            try (AuditLogger logger = new AuditLogger(logs.resolve("foodflow.log"), CLOCK))
+            {
+                new ConsoleUI(new ConsoleInput(scanner, output), output, CLOCK, logger).run();
+            }
         }
         return bytes.toString(StandardCharsets.UTF_8);
     }

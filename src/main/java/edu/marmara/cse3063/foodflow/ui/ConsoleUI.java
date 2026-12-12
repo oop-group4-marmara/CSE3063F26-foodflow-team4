@@ -15,16 +15,18 @@ public final class ConsoleUI
     private final CustomerMenu customerMenu;
     private final PrintStream output;
 
-    public ConsoleUI(ConsoleInput input, PrintStream output)
+    public ConsoleUI(ConsoleInput input, PrintStream output, Clock clock, AuditLogger logger)
     {
         this.output = output;
 
         ConsoleRenderer renderer = new ConsoleRenderer(output);
-        Clock clock = Clock.systemDefaultZone();
-        RestaurantMenu restaurantMenu = new RestaurantMenu(input, renderer, output, clock);
-        CartMenu cartMenu = new CartMenu(input, renderer, output);
-        OrderMenu orderMenu = new OrderMenu(input, renderer, output, clock);
-        this.welcomeMenu = new WelcomeMenu(this::activateCustomer, input, output);
+        RestaurantMenu restaurantMenu = new RestaurantMenu(input, renderer, output, clock, logger);
+        CartMenu cartMenu = new CartMenu(input, renderer, output, logger);
+        OrderMenu orderMenu = new OrderMenu(input, renderer, output, clock, logger);
+        OwnerMenu ownerMenu = new OwnerMenu(input, output, clock, logger);
+        CourierMenu courierMenu = new CourierMenu(input, output, logger);
+        this.welcomeMenu = new WelcomeMenu(this::activateCustomer, ownerMenu::run, courierMenu::run,
+                input, output, logger);
         this.customerMenu = new CustomerMenu(restaurantMenu, cartMenu, orderMenu, input, output);
     }
 
