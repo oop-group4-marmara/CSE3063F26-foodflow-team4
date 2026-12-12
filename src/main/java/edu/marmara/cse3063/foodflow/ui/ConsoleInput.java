@@ -1,7 +1,6 @@
 package edu.marmara.cse3063.foodflow.ui;
 
 import java.io.PrintStream;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Scanner;
@@ -13,8 +12,12 @@ public final class ConsoleInput
 
     public ConsoleInput(Scanner scanner, PrintStream output)
     {
-        this.scanner = Objects.requireNonNull(scanner, "scanner");
-        this.output = Objects.requireNonNull(output, "output");
+        if (scanner == null || output == null)
+        {
+            throw new IllegalArgumentException("Scanner and output are required.");
+        }
+        this.scanner = scanner;
+        this.output = output;
     }
 
     public Optional<String> readLine(String prompt)

@@ -1,6 +1,5 @@
 package edu.marmara.cse3063.foodflow.domain.models;
 
-import java.util.Objects;
 
 public class MenuItem
 {
@@ -13,11 +12,11 @@ public class MenuItem
 
     public MenuItem(String id, String name, String category, double price)
     {
-        this.id = Objects.requireNonNull(id, "id");
-        if (id.isBlank())
+        if (id == null || id.isBlank())
         {
             throw new IllegalArgumentException("id must not be blank.");
         }
+        this.id = id;
         setName(name);
         setCategory(category);
         setPrice(price);
@@ -75,7 +74,7 @@ public class MenuItem
 
     private static String requireText(String value, String fieldName)
     {
-        if (Objects.requireNonNull(value, fieldName).isBlank())
+        if (value == null || value.isBlank())
         {
             throw new IllegalArgumentException(fieldName + " must not be blank.");
         }
