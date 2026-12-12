@@ -15,13 +15,15 @@ final class RestaurantMenu
     private final ConsoleRenderer renderer;
     private final PrintStream output;
     private final Clock clock;
+    private final AuditLogger logger;
 
-    RestaurantMenu(ConsoleInput input, ConsoleRenderer renderer, PrintStream output, Clock clock)
+    RestaurantMenu(ConsoleInput input, ConsoleRenderer renderer, PrintStream output, Clock clock, AuditLogger logger)
     {
         this.input = input;
         this.renderer = renderer;
         this.output = output;
         this.clock = clock;
+        this.logger = logger;
     }
 
     boolean browse(Customer customer)
@@ -113,13 +115,17 @@ final class RestaurantMenu
         if (quantity.get().strip().equals("0")) return true;
         try
         {
-            customer.addItemToCart(restaurant.getId(), itemId.get(), parseQuantity(quantity.get()), clock);
+            int amount = parseQuantity(quantity.get());
+            customer.addItemToCart(restaurant.getId(), itemId.get(), amount, clock);
             output.println("Added to the cart.");
+            logger.logOperation("customer " + customer.getEmail(), "Add to cart",
+                    restaurant.getId() + " " + itemId.get().strip() + " x " + amount);
             renderer.printCart(customer.getCart());
         }
         catch (IllegalArgumentException | IllegalStateException exception)
         {
             output.println("Error: " + exception.getMessage());
+            logger.logRefusal("customer " + customer.getEmail(), "Add to cart", exception.getMessage());
         }
         return true;
     }

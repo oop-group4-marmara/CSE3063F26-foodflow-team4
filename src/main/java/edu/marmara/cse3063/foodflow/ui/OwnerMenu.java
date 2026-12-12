@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Scanner;
 
 /**
  * Console menu for restaurant owners (F8, F11, F16).
@@ -22,26 +21,29 @@ import java.util.Scanner;
 // SOLID DIP (wiring): input, output and clock are injected by the composition root.
 public class OwnerMenu
 {
-    private final Scanner input;
+    private final ConsoleInput input;
     private final PrintStream output;
     private final Clock clock;
+    private final AuditLogger logger;
 
     /**
      * Creates the menu.
      *
-     * @param input  scanner shared with the rest of the console application
+     * @param input  console input shared with the rest of the console application
      * @param output where messages are written
      * @param clock  the application clock
+     * @param logger where operations and refusals are recorded
      */
-    public OwnerMenu(Scanner input, PrintStream output, Clock clock)
+    public OwnerMenu(ConsoleInput input, PrintStream output, Clock clock, AuditLogger logger)
     {
-        if (input == null || output == null || clock == null)
+        if (input == null || output == null || clock == null || logger == null)
         {
-            throw new IllegalArgumentException("Input, output and clock are required.");
+            throw new IllegalArgumentException("Input, output, clock and logger are required.");
         }
         this.input = input;
         this.output = output;
         this.clock = clock;
+        this.logger = logger;
     }
 
     /** Logs an owner in and serves commands until the owner logs out or input ends. */
@@ -57,8 +59,10 @@ public class OwnerMenu
         if (login.isEmpty())
         {
             output.println("Sorry: wrong restaurant ID or PIN.");
+            logger.logRefusal("owner " + restaurantId, "Log in", "wrong restaurant ID or PIN");
             return;
         }
+        logger.logOperation(actor(login.get()), "Log in", login.get().getName());
         serve(login.get());
     }
 
@@ -79,11 +83,13 @@ public class OwnerMenu
             catch (IllegalArgumentException | IllegalStateException refusal)
             {
                 output.println("Sorry: " + refusal.getMessage());
+                logger.logRefusal(actor(restaurant), action(choice), refusal.getMessage());
             }
             catch (RuntimeException failure)
             {
                 // BR-9: a failure never terminates the program.
                 output.println("Sorry: the operation could not be completed.");
+                logger.logRefusal(actor(restaurant), action(choice), "the operation could not be completed");
             }
         }
     }
@@ -115,6 +121,27 @@ public class OwnerMenu
         }
     }
 
+    private static String action(String choice)
+    {
+        return switch (choice)
+        {
+            case "1" -> "Show menu";
+            case "2" -> "Add menu item";
+            case "3" -> "Change price";
+            case "4" -> "Set availability";
+            case "5" -> "List open orders";
+            case "6" -> "Accept order";
+            case "7" -> "Reject order";
+            case "8" -> "Mark order ready";
+            default -> "Unknown option";
+        };
+    }
+
+    private static String actor(Restaurant restaurant)
+    {
+        return "owner " + restaurant.getId();
+    }
+
     private void showMenu(Restaurant restaurant)
     {
         for (Map.Entry<String, List<MenuItem>> category : restaurant.getItemsByCategory().entrySet())
@@ -139,6 +166,7 @@ public class OwnerMenu
         }
         MenuItem item = restaurant.addMenuItem(name, category, price);
         output.println("Added " + item.getId() + " " + item.getName() + ".");
+        logger.logOperation(actor(restaurant), "Add menu item", item.getId() + " " + item.getName() + " " + money(price));
     }
 
     private void changePrice(Restaurant restaurant)
@@ -151,6 +179,7 @@ public class OwnerMenu
         }
         restaurant.updateItemPrice(itemId, price);
         output.println("Price of " + itemId + " is now " + money(price) + ".");
+        logger.logOperation(actor(restaurant), "Change price", itemId + " " + money(price));
     }
 
     private void setAvailability(Restaurant restaurant)
@@ -169,6 +198,7 @@ public class OwnerMenu
         boolean available = answer.equalsIgnoreCase("y");
         restaurant.setItemAvailability(itemId, available);
         output.println(itemId + " is now " + (available ? "available." : "unavailable."));
+        logger.logOperation(actor(restaurant), "Set availability", itemId + (available ? " available" : " unavailable"));
     }
 
     private void listOpenOrders(Restaurant restaurant)
@@ -211,6 +241,8 @@ public class OwnerMenu
         output.println("Order #" + orderId + " accepted (ready in " + minutes + " min). "
                 + courier.map(c -> "Courier " + c.getId() + " " + c.getName() + " assigned.")
                 .orElse("Waiting for a free courier."));
+        logger.logOperation(actor(restaurant), "Accept order", "#" + orderId + " prep " + minutes + " min, "
+                + courier.map(c -> "courier " + c.getId()).orElse("waiting for a courier"));
     }
 
     private void rejectOrder(Restaurant restaurant)
@@ -223,6 +255,7 @@ public class OwnerMenu
         }
         restaurant.rejectOrder(orderId, reason);
         output.println("Order #" + orderId + " rejected.");
+        logger.logOperation(actor(restaurant), "Reject order", "#" + orderId + " " + reason);
     }
 
     private void markReady(Restaurant restaurant)
@@ -234,13 +267,13 @@ public class OwnerMenu
         }
         restaurant.markOrderAsReady(orderId);
         output.println("Order #" + orderId + " is READY.");
+        logger.logOperation(actor(restaurant), "Mark order ready", "#" + orderId);
     }
 
     /** Returns the trimmed line, or null when input has ended. */
     private String prompt(String label)
     {
-        output.print(label);
-        return input.hasNextLine() ? input.nextLine().strip() : null;
+        return input.readLine(label).map(String::strip).orElse(null);
     }
 
     private Integer promptInteger(String label)

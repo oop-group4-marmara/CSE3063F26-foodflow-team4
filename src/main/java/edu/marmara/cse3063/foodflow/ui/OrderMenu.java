@@ -16,13 +16,15 @@ final class OrderMenu
     private final ConsoleRenderer renderer;
     private final PrintStream output;
     private final Clock clock;
+    private final AuditLogger logger;
 
-    OrderMenu(ConsoleInput input, ConsoleRenderer renderer, PrintStream output, Clock clock)
+    OrderMenu(ConsoleInput input, ConsoleRenderer renderer, PrintStream output, Clock clock, AuditLogger logger)
     {
         this.input = input;
         this.renderer = renderer;
         this.output = output;
         this.clock = clock;
+        this.logger = logger;
     }
 
     boolean place(Customer customer)
@@ -46,11 +48,14 @@ final class OrderMenu
                 if (normalized.equals("y") || normalized.equals("yes")) break;
                 output.println("Please answer y or n.");
             }
-            renderer.printReceipt(customer.placeOrder(PaymentMethod.CASH_ON_DELIVERY.name(), clock));
+            Order order = customer.placeOrder(PaymentMethod.CASH_ON_DELIVERY.name(), clock);
+            logger.logOperation("customer " + customer.getEmail(), "Place order", "#" + order.getOrderNumber());
+            renderer.printReceipt(order);
         }
         catch (IllegalArgumentException | IllegalStateException exception)
         {
             output.println("Error: " + exception.getMessage());
+            logger.logRefusal("customer " + customer.getEmail(), "Place order", exception.getMessage());
         }
         return true;
     }

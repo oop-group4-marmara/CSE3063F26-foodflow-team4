@@ -18,6 +18,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -29,6 +32,11 @@ import static org.junit.jupiter.api.Assertions.*;
 @Timeout(5)
 class CartConsoleUITest
 {
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-20T18:30:00Z"), ZoneOffset.UTC);
+
+    @TempDir
+    Path logs;
+
     @BeforeEach
     void setUp(@TempDir Path directory)
     {
@@ -129,7 +137,10 @@ class CartConsoleUITest
         try (Scanner scanner = new Scanner("2\nalice@example.com\n" + script);
              PrintStream output = new PrintStream(bytes, true, StandardCharsets.UTF_8))
         {
-            new ConsoleUI(new ConsoleInput(scanner, output), output).run();
+            try (AuditLogger logger = new AuditLogger(logs.resolve("foodflow.log")))
+            {
+                new ConsoleUI(new ConsoleInput(scanner, output), output, CLOCK, logger).run();
+            }
         }
         return bytes.toString(StandardCharsets.UTF_8).replace("\r\n", "\n");
     }

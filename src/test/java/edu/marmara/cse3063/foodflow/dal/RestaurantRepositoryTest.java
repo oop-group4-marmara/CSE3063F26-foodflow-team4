@@ -52,6 +52,19 @@ class RestaurantRepositoryTest
         assertTrue(repository.findById("unknown").isEmpty());
     }
 
+    @Test
+    void readsKeepTheOwnerPinMinimumBasketAndOpeningHours(@TempDir Path directory)
+    {
+        var catalog = new JsonReferenceDataLoader(Path.of("data")).loadRestaurants();
+        Restaurant original = catalog.get("R01");
+        var database = TestDatabase.create(directory, catalog, List.of());
+        Restaurant saved = new SqliteRestaurantRepository(database, catalog).findById("R01").orElseThrow();
+
+        assertEquals(original.getOwnerPin(), saved.getOwnerPin());
+        assertEquals(original.getMinimumBasket(), saved.getMinimumBasket());
+        assertSame(original.getOpeningHours(), saved.getOpeningHours());
+    }
+
     private static SqliteRestaurantRepository createRepository(Path directory)
     {
         var catalog = new JsonReferenceDataLoader(Path.of("data")).loadRestaurants();

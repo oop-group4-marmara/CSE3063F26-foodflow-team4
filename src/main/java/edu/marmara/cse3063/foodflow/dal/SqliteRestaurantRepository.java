@@ -283,6 +283,7 @@ public class SqliteRestaurantRepository implements IRestaurantRepository
     {
         return new Restaurant(restaurant.getId(), restaurant.getName(),
                 restaurant.getCuisine(), restaurant.getCity(), restaurant.getDistrict(),
-                restaurant.getDeliveryFee(), new ArrayList<>(menu));
+                restaurant.getDeliveryFee(), new ArrayList<>(menu), restaurant.getOwnerPin(),
+                restaurant.getMinimumBasket(), restaurant.getOpeningHours());
     }
 }

@@ -10,14 +10,21 @@ import java.util.function.Consumer;
 final class WelcomeMenu
 {
     private final Consumer<Customer> onIdentified;
+    private final Runnable onOwner;
+    private final Runnable onCourier;
     private final ConsoleInput input;
     private final PrintStream output;
+    private final AuditLogger logger;
 
-    WelcomeMenu(Consumer<Customer> onIdentified, ConsoleInput input, PrintStream output)
+    WelcomeMenu(Consumer<Customer> onIdentified, Runnable onOwner, Runnable onCourier,
+                ConsoleInput input, PrintStream output, AuditLogger logger)
     {
         this.onIdentified = onIdentified;
+        this.onOwner = onOwner;
+        this.onCourier = onCourier;
         this.input = input;
         this.output = output;
+        this.logger = logger;
     }
 
     boolean show()
@@ -27,13 +34,25 @@ final class WelcomeMenu
         output.println("================================");
         output.println("1. Register a new customer");
         output.println("2. Continue with an existing e-mail");
+        output.println("3. Restaurant owner");
+        output.println("4. Courier");
         output.println("0. Exit");
         output.println();
 
-        OptionalInt choice = input.readChoice("Your choice: ", 0, 1, 2);
+        OptionalInt choice = input.readChoice("Your choice: ", 0, 1, 2, 3, 4);
         if (choice.isEmpty() || choice.getAsInt() == 0)
         {
             return false;
+        }
+        if (choice.getAsInt() == 3)
+        {
+            onOwner.run();
+            return true;
+        }
+        if (choice.getAsInt() == 4)
+        {
+            onCourier.run();
+            return true;
         }
         return choice.getAsInt() == 1 ? registerCustomer() : loginCustomer();
     }
@@ -55,11 +74,15 @@ final class WelcomeMenu
                 fields[index] = value.get();
                 if (index == 1) Customer.validateRegistrationEmail(fields[index]);
             }
-            onIdentified.accept(Customer.register(fields[0], fields[1], fields[2], fields[3]));
+            Customer customer = Customer.register(fields[0], fields[1], fields[2], fields[3]);
+            logger.logOperation("customer " + customer.getEmail(), "Register", customer.getName());
+            onIdentified.accept(customer);
         }
         catch (IllegalArgumentException | IllegalStateException exception)
         {
             output.println("Error: " + exception.getMessage());
+            logger.logRefusal("customer " + (fields[1] == null ? "" : fields[1].strip()), "Register",
+                    exception.getMessage());
         }
         return true;
     }
@@ -74,11 +97,14 @@ final class WelcomeMenu
         if (email.get().trim().equals("0")) return true;
         try
         {
-            onIdentified.accept(Customer.loginExisting(email.get()));
+            Customer customer = Customer.loginExisting(email.get());
+            logger.logOperation("customer " + customer.getEmail(), "Log in", customer.getName());
+            onIdentified.accept(customer);
         }
         catch (IllegalArgumentException | IllegalStateException exception)
         {
             output.println("Error: " + exception.getMessage());
+            logger.logRefusal("customer " + email.get().strip(), "Log in", exception.getMessage());
         }
         return true;
     }

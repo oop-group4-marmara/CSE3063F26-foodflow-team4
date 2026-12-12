@@ -21,6 +21,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +35,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @Timeout(5)
 class RestaurantConsoleUITest
 {
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-20T18:30:00Z"), ZoneOffset.UTC);
+
     @TempDir
     private Path directory;
 
@@ -251,7 +256,10 @@ class RestaurantConsoleUITest
             Customer.setRepositories(customers, restaurants,
                     new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository());
             Restaurant.setRepository(restaurants);
-            new ConsoleUI(new ConsoleInput(scanner, output), output).run();
+            try (AuditLogger logger = new AuditLogger(directory.resolve("foodflow.log")))
+            {
+                new ConsoleUI(new ConsoleInput(scanner, output), output, CLOCK, logger).run();
+            }
         }
         return bytes.toString(StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
