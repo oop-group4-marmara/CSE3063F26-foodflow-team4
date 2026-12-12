@@ -6,7 +6,6 @@ import edu.marmara.cse3063.foodflow.domain.repositories.IOrderRepository;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -41,7 +40,10 @@ public class Courier {
     }
 
     public static void setRepository(ICourierRepository couriers) {
-        repository = Objects.requireNonNull(couriers, "couriers");
+        if (couriers == null) {
+            throw new IllegalArgumentException("Courier repository cannot be null.");
+        }
+        repository = couriers;
     }
 
     public static void setRepositories(ICourierRepository couriers, IOrderRepository orders,
@@ -156,7 +158,9 @@ public class Courier {
      * @throws IllegalStateException if the courier is offline or already has an active order
      */
     public void getAssignedTo(Order order) {
-        Objects.requireNonNull(order, "order");
+        if (order == null) {
+            throw new IllegalArgumentException("Order cannot be null.");
+        }
         if (!online) {
             throw new IllegalStateException("An offline courier cannot be assigned an order.");
         }

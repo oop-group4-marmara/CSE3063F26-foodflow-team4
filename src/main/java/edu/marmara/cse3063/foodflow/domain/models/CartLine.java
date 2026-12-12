@@ -1,6 +1,5 @@
 package edu.marmara.cse3063.foodflow.domain.models;
 
-import java.util.Objects;
 
 public class CartLine
 {
@@ -12,7 +11,11 @@ public class CartLine
     public CartLine(MenuItem menuItem, int quantity)
     {
         setQuantity(quantity);
-        this.menuItem = Objects.requireNonNull(menuItem, "menuItem");
+        if (menuItem == null)
+        {
+            throw new IllegalArgumentException("Menu item cannot be null.");
+        }
+        this.menuItem = menuItem;
     }
 
     public MenuItem getMenuItem()

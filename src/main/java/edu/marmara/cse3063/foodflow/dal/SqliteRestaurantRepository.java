@@ -15,7 +15,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -52,7 +51,11 @@ public class SqliteRestaurantRepository implements IRestaurantRepository
      */
     public SqliteRestaurantRepository(Path dataFile) throws IOException
     {
-        Path restaurantFile = Objects.requireNonNull(dataFile, "dataFile").toAbsolutePath();
+        if (dataFile == null)
+        {
+            throw new IllegalArgumentException("Data file cannot be null.");
+        }
+        Path restaurantFile = dataFile.toAbsolutePath();
         database = new DatabaseManager();
         try
         {
@@ -73,7 +76,11 @@ public class SqliteRestaurantRepository implements IRestaurantRepository
      */
     public SqliteRestaurantRepository(DatabaseManager database, Map<String, Restaurant> restaurants)
     {
-        this.database = Objects.requireNonNull(database, "database");
+        if (database == null)
+        {
+            throw new IllegalArgumentException("Database cannot be null.");
+        }
+        this.database = database;
         this.restaurants = new LinkedHashMap<>(restaurants);
     }
 
@@ -164,7 +171,11 @@ public class SqliteRestaurantRepository implements IRestaurantRepository
     @Override
     public synchronized Optional<Restaurant> findById(String id)
     {
-        if (!restaurants.containsKey(Objects.requireNonNull(id, "id")))
+        if (id == null)
+        {
+            throw new IllegalArgumentException("Id cannot be null.");
+        }
+        if (!restaurants.containsKey(id))
         {
             return Optional.empty();
         }

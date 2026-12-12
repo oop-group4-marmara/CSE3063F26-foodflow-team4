@@ -11,7 +11,6 @@ import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -45,9 +44,13 @@ public class SqliteOrderRepository implements IOrderRepository
      */
     public SqliteOrderRepository(DatabaseManager database, ICustomerRepository customers, IRestaurantRepository restaurants)
     {
-        this.database = Objects.requireNonNull(database, "database");
-        this.customers = Objects.requireNonNull(customers, "customers");
-        this.restaurants = Objects.requireNonNull(restaurants, "restaurants");
+        if (database == null || customers == null || restaurants == null)
+        {
+            throw new IllegalArgumentException("Database, customers and restaurants are required.");
+        }
+        this.database = database;
+        this.customers = customers;
+        this.restaurants = restaurants;
     }
 
     /**
@@ -335,7 +338,11 @@ public class SqliteOrderRepository implements IOrderRepository
     @Override
     public List<Order> findByCustomerEmail(String email)
     {
-        String customerEmail = Objects.requireNonNull(email, "email").trim();
+        if (email == null)
+        {
+            throw new IllegalArgumentException("Email cannot be null.");
+        }
+        String customerEmail = email.trim();
         String sql = ORDER_SELECT + """
                 WHERE o.customer_email = ?
                 ORDER BY o.order_number, l.line_number
