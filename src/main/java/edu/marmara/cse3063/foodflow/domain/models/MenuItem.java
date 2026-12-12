@@ -35,7 +35,7 @@ public class MenuItem
 
     public final void setName(String name)
     {
-        this.name = Objects.requireNonNull(name, "name");
+        this.name = requireText(name, "name");
     }
 
     public String getCategory()
@@ -45,7 +45,7 @@ public class MenuItem
 
     public final void setCategory(String category)
     {
-        this.category = Objects.requireNonNull(category, "category");
+        this.category = requireText(category, "category");
     }
 
     public double getPrice()
@@ -70,5 +70,15 @@ public class MenuItem
     public void setAvailable(boolean available)
     {
         this.available = available;
+    }
+
+
+    private static String requireText(String value, String fieldName)
+    {
+        if (Objects.requireNonNull(value, fieldName).isBlank())
+        {
+            throw new IllegalArgumentException(fieldName + " must not be blank.");
+        }
+        return value;
     }
 }

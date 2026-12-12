@@ -1,32 +1,75 @@
 package edu.marmara.cse3063.foodflow.domain.models;
 
+import edu.marmara.cse3063.foodflow.domain.repositories.ICourierRepository;
+import edu.marmara.cse3063.foodflow.domain.repositories.IDistrictRepository;
+import edu.marmara.cse3063.foodflow.domain.repositories.IOrderRepository;
 import edu.marmara.cse3063.foodflow.domain.repositories.IRestaurantRepository;
 
+import java.time.Clock;
+import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
+/**
+ * A restaurant, its menu and opening hours, and the owner's operations on them.
+ */
+// GRASP Creator: Restaurant contains MenuItems, so it creates them.
+// SOLID DIP: it depends on repository interfaces owned by the domain; the DAL implements them.
 public class Restaurant
 {
     private static IRestaurantRepository repository;
+    private static IOrderRepository orderRepository;
     private final String id;
     private String name;
     private String cuisine;
     private String city;
     private String district;
     private double deliveryFee;
-    private final ArrayList<MenuItem> menuItems;
+    private final ArrayList<MenuItem> menu;
+    private final String ownerPin;
+    private final double minBasketAmount;
+    private final OpeningHours openingHours;
 
+    /**
+     * Creates a restaurant with an empty menu, no owner PIN and no opening hours, so it is
+     * always closed and no owner can log in.
+     */
     public Restaurant(String id, String name, String cuisine, String city, String district, double deliveryFee)
     {
         this(id, name, cuisine, city, district, deliveryFee, new ArrayList<>());
     }
 
+    /**
+     * Creates a restaurant with a ready menu, but no owner PIN and no opening hours.
+     */
     public Restaurant(String id, String name, String cuisine, String city, String district, double deliveryFee, ArrayList<MenuItem> menuItems) //for creating a restaurant with a ready menu
     {
+        this(id, name, cuisine, city, district, deliveryFee, menuItems, null, 0.0,
+                new OpeningHours(Map.<DayOfWeek, OpeningHours.TimeRange>of()));
+    }
+
+    /**
+     * Creates a complete restaurant. The DAL uses this constructor.
+     *
+     * @param ownerPin        PIN the owner logs in with, or null to disable owner login
+     * @param minBasketAmount smallest subtotal an order may have, in TL (BR-11)
+     * @param openingHours    weekly schedule (BR-10)
+     */
+    public Restaurant(String id, String name, String cuisine, String city, String district, double deliveryFee,
+                      List<MenuItem> menuItems, String ownerPin, double minBasketAmount, OpeningHours openingHours)
+    {
+        if (!Double.isFinite(minBasketAmount) || minBasketAmount < 0.0)
+        {
+            throw new IllegalArgumentException("Minimum basket must be finite and non-negative.");
+        }
+        this.ownerPin = ownerPin == null ? null : requireText(ownerPin, "ownerPin");
+        this.minBasketAmount = minBasketAmount;
+        this.openingHours = Objects.requireNonNull(openingHours, "openingHours");
         this.id = requireText(id, "id");
         setName(name);
         setCuisine(cuisine);
@@ -37,8 +80,8 @@ public class Restaurant
         {
             throw new IllegalArgumentException("Menu items cannot be null.");
         }
-        this.menuItems = new ArrayList<>(menuItems);
-        for (MenuItem menuItem : this.menuItems)
+        this.menu = new ArrayList<>(menuItems);
+        for (MenuItem menuItem : this.menu)
         {
             if (menuItem == null)
             {
@@ -47,6 +90,22 @@ public class Restaurant
         }
     }
 
+    /**
+     * Connects the repositories used by restaurants. Called by the composition root.
+     * The courier and district repositories are part of the design's signature; courier
+     * selection itself is done by {@link Courier}, which holds its own references.
+     */
+    public static void setRepositories(IRestaurantRepository restaurantRepo, IOrderRepository orderRepo,
+                                       ICourierRepository courierRepo, IDistrictRepository districtRepo)
+    {
+        Objects.requireNonNull(courierRepo, "courierRepo");
+        Objects.requireNonNull(districtRepo, "districtRepo");
+        Objects.requireNonNull(orderRepo, "orderRepo");
+        setRepository(restaurantRepo);
+        orderRepository = orderRepo;
+    }
+
+    /** Connects only the restaurant repository, for use cases that need nothing else. */
     public static void setRepository(IRestaurantRepository restaurants)
     {
         if (restaurants == null)
@@ -56,11 +115,17 @@ public class Restaurant
         repository = restaurants;
     }
 
+    /** @return every restaurant */
     public static List<Restaurant> findAll()
     {
         return repository.findAll();
     }
 
+    /**
+     * Finds a restaurant.
+     *
+     * @return the restaurant, or null if there is none
+     */
     public static Restaurant findById(String id)
     {
         if (id == null || id.isBlank())
@@ -70,6 +135,11 @@ public class Restaurant
         return repository.findById(id.strip()).orElse(null);
     }
 
+    /**
+     * Finds a restaurant that must exist.
+     *
+     * @throws IllegalArgumentException if there is none
+     */
     public static Restaurant requireById(String id)
     {
         Restaurant restaurant = findById(id);
@@ -80,6 +150,26 @@ public class Restaurant
         return restaurant;
     }
 
+    /**
+     * Logs an owner in (F8).
+     *
+     * @return the owner's restaurant, or empty if the ID or PIN is wrong
+     */
+    // GRASP Information Expert: only the restaurant knows its owner PIN.
+    public static Optional<Restaurant> authenticateOwner(String restaurantId, String pin)
+    {
+        if (restaurantId == null || restaurantId.isBlank() || pin == null)
+        {
+            return Optional.empty();
+        }
+        return repository.findById(restaurantId.strip())
+                .filter(restaurant -> restaurant.ownerPin != null && restaurant.ownerPin.equals(pin.strip()));
+    }
+
+    /**
+     * Lists restaurants whose cuisine and district contain the given texts, ignoring case.
+     * A null or blank text does not restrict the result.
+     */
     public static List<Restaurant> filter(String cuisine, String district)
     {
         String cuisineFilter = cuisine == null ? "" : cuisine.strip();
@@ -108,10 +198,76 @@ public class Restaurant
         return false;
     }
 
+    /** @return true if the restaurant is open at the clock's current moment (BR-10, F9) */
+    // GRASP Information Expert: delegated to the OpeningHours this restaurant owns.
+    public boolean isOpen(Clock clock)
+    {
+        return openingHours.isOpen(clock);
+    }
+
+    /**
+     * Accepts a new order and tries to dispatch a courier (F11, F13).
+     *
+     * @param preparationMinutes preparation time, checked by the order (BR-13)
+     * @return the assigned courier, or empty if the order waits for one (BR-15)
+     * @throws IllegalArgumentException if this restaurant has no such order
+     */
+    // GRASP Low Coupling: Order guards its transitions and Courier picks the courier;
+    // Restaurant only finds the order and delegates.
+    public Optional<Courier> acceptOrder(int orderId, int preparationMinutes, Clock clock)
+    {
+        Order order = requireOwnOrder(orderId);
+        order.accept(preparationMinutes, clock);
+        // Saved before dispatch so that courier assignment sees an ACCEPTED order.
+        orderRepository.save(order);
+        return Courier.assignBestCourier(orderId, district);
+    }
+
+    /**
+     * Rejects a new order (F11).
+     *
+     * @param reason why the order is rejected
+     * @throws IllegalArgumentException if this restaurant has no such order
+     */
+    public void rejectOrder(int orderId, String reason)
+    {
+        Order order = requireOwnOrder(orderId);
+        order.reject(reason);
+        orderRepository.save(order);
+    }
+
+    /**
+     * Marks an accepted order as ready for pick-up (F11).
+     *
+     * @throws IllegalArgumentException if this restaurant has no such order
+     */
+    public void markOrderAsReady(int orderId)
+    {
+        Order order = requireOwnOrder(orderId);
+        order.markReady();
+        orderRepository.save(order);
+    }
+
+    /** @return all orders placed at this restaurant */
+    public List<Order> getOrders()
+    {
+        return orderRepository.findByRestaurantId(id);
+    }
+
+    // An owner may act only on orders of their own restaurant.
+    private Order requireOwnOrder(int orderId)
+    {
+        return orderRepository.findById(orderId)
+                .filter(order -> id.equals(order.getRestaurant().getId()))
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Restaurant " + id + " has no order #" + orderId + "."));
+    }
+
+    /** @return the menu grouped by category, in catalog order */
     public Map<String, List<MenuItem>> getItemsByCategory()
     {
         Map<String, List<MenuItem>> categories = new LinkedHashMap<>();
-        for (MenuItem item : menuItems)
+        for (MenuItem item : menu)
         {
             categories.computeIfAbsent(item.getCategory(), category -> new ArrayList<>()).add(item);
         }
@@ -125,30 +281,35 @@ public class Restaurant
             throw new IllegalArgumentException("Item Id can't be null!");
         }
         String itemId = id.strip();
-        return menuItems.stream().filter(item -> item.getId().equals(itemId)).findFirst()
+        return menu.stream().filter(item -> item.getId().equals(itemId)).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Menu Item not found!"));
     }
 
+    /** @return the restaurant ID */
     public String getId()
     {
         return id;
     }
 
+    /** @return the name */
     public String getName()
     {
         return name;
     }
 
+    /** Renames the restaurant. */
     public final void setName(String name)
     {
         this.name = requireText(name, "name");
     }
 
+    /** @return the cuisine */
     public String getCuisine()
     {
         return cuisine;
     }
 
+    /** Changes the cuisine. */
     public final void setCuisine(String cuisine)
     {
         this.cuisine = requireText(cuisine, "cuisine");
@@ -160,26 +321,31 @@ public class Restaurant
         return city;
     }
 
+    /** Changes the city; null means not supplied. */
     public final void setCity(String city)
     {
         this.city = city == null ? null : requireText(city, "city");
     }
 
+    /** @return the district */
     public String getDistrict()
     {
         return district;
     }
 
+    /** Changes the district. */
     public final void setDistrict(String district)
     {
         this.district = requireText(district, "district");
     }
 
+    /** @return the flat fee of Iteration 1; BR-12 replaces it */
     public double getDeliveryFee()
     {
         return deliveryFee;
     }
 
+    /** Changes the flat delivery fee. */
     public final void setDeliveryFee(double deliveryFee)
     {
         if (!Double.isFinite(deliveryFee) || deliveryFee < 0.0)
@@ -189,38 +355,67 @@ public class Restaurant
         this.deliveryFee = deliveryFee;
     }
 
-    public ArrayList<MenuItem> getMenuItems()
+    /** @return the smallest subtotal an order may have, in TL (BR-11) */
+    public double getMinBasketAmount()
     {
-        return new ArrayList<>(menuItems);
+        return minBasketAmount;
     }
 
+    /** @return the weekly schedule */
+    public OpeningHours getOpeningHours()
+    {
+        return openingHours;
+    }
+
+    /** @return the owner's PIN, or null; needed by the DAL to store the restaurant */
+    public String getOwnerPin()
+    {
+        return ownerPin;
+    }
+
+    /** @return a copy of the menu */
+    public ArrayList<MenuItem> getMenuItems()
+    {
+        return new ArrayList<>(menu);
+    }
+
+    /**
+     * Adds an item and saves the restaurant; the menu is unchanged if saving fails.
+     *
+     * @throws IllegalArgumentException if the item is null or its ID is taken
+     */
     public void addMenuItem(MenuItem menuItem)
     {
         if (menuItem == null)
         {
             throw new IllegalArgumentException("Menu item cannot be null.");
         }
-        if (menuItems.stream().anyMatch(item -> item.getId().equals(menuItem.getId())))
+        if (menu.stream().anyMatch(item -> item.getId().equals(menuItem.getId())))
         {
             throw new IllegalArgumentException("Duplicate menu item ID: " + menuItem.getId());
         }
-        menuItems.add(menuItem);
+        menu.add(menuItem);
         try
         {
             repository.save(this);
         }
         catch (RuntimeException failure)
         {
-            menuItems.remove(menuItem);
+            menu.remove(menuItem);
             throw failure;
         }
     }
 
+    /**
+     * Creates an item with the next free ID, adds it and saves the restaurant (F8).
+     *
+     * @return the new item
+     */
     public MenuItem addMenuItem(String name, String category, double price)
     {
-        int number = menuItems.size() + 1;
+        int number = menu.size() + 1;
         String itemId = formatItemId(number);
-        var existingIds = menuItems.stream().map(MenuItem::getId).toList();
+        var existingIds = menu.stream().map(MenuItem::getId).toList();
         while (existingIds.contains(itemId))
         {
             itemId = formatItemId(++number);
@@ -235,6 +430,7 @@ public class Restaurant
         return String.format(Locale.ROOT, "%s-%02d", id, number);
     }
 
+    /** Changes an item's price and saves; the old price returns if saving fails (F8). */
     public void updateItemPrice(String itemId, double newPrice)
     {
         MenuItem item = requireMenuItem(itemId);
@@ -251,6 +447,7 @@ public class Restaurant
         }
     }
 
+    /** Marks an item available or unavailable and saves (F8, BR-17). */
     public void setItemAvailability(String itemId, boolean available)
     {
         MenuItem item = requireMenuItem(itemId);
