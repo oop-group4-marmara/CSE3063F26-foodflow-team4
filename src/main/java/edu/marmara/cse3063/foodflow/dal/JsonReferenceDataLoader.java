@@ -10,6 +10,7 @@ import com.google.gson.Strictness;
 import edu.marmara.cse3063.foodflow.domain.models.Courier;
 import edu.marmara.cse3063.foodflow.domain.models.District;
 import edu.marmara.cse3063.foodflow.domain.models.MenuItem;
+import edu.marmara.cse3063.foodflow.domain.models.OpeningHours;
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
 import edu.marmara.cse3063.foodflow.domain.repositories.IReferenceDataLoader;
 
@@ -19,10 +20,14 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.DayOfWeek;
+import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class JsonReferenceDataLoader implements IReferenceDataLoader
@@ -177,10 +182,42 @@ public class JsonReferenceDataLoader implements IReferenceDataLoader
             }
             menu.add(menuItem);
         }
+
+        //used this number() since it was used below too
+        double minimumBasket = nonNegative(number(data, "minimumBasket"), "minimumBasket");
+        OpeningHours openingHours = parseOpeningHours(object(data.get("openingHours"), "openingHours"));
+        String ownerPin = data.has("ownerPin") ? text(data.get("ownerPin"), "ownerPin") : null;
+
         return new Restaurant(text(data.get("id"), "id"), text(data.get("name"), "name"),
                 text(data.get("cuisine"), "cuisine"), null, text(data.get("district"), "district"),
-                number(data, "deliveryFee"), menu);
+                number(data, "deliveryFee"), menu, ownerPin, minimumBasket, openingHours);
     }
+
+    /**
+     * Parses opening intervals keyed by weekday i.e "MONDAY", "TUESDAY" etc. into opening hours
+     *
+     * @param hoursObject JSON object mapping weekday names to "HH:MM-HH:MM" intervals
+     * @return the parsed opening hours
+     * @throws IllegalArgumentException if a weekday or interval value is invalid
+     */
+    private static OpeningHours parseOpeningHours(JsonObject hoursObject) {
+        Map<DayOfWeek, OpeningHours.TimeRange> schedule = new EnumMap<>(DayOfWeek.class);
+        for (Map.Entry<String, JsonElement> entry : hoursObject.entrySet()) {
+            DayOfWeek day = DayOfWeek.valueOf(entry.getKey().strip().toUpperCase(Locale.ROOT));
+            if (entry.getValue().isJsonNull()) {
+                continue;
+            }
+            String[] interval = text(entry.getValue(), entry.getKey()).split("-");
+            if (interval.length != 2) {
+                throw new IllegalArgumentException(entry.getKey() + " must look like HH:MM-HH:MM.");
+            }
+            LocalTime opensAt = LocalTime.parse(interval[0].strip());
+            LocalTime closesAt = LocalTime.parse(interval[1].strip());
+            schedule.put(day, new OpeningHours.TimeRange(opensAt, closesAt));
+        }
+        return new OpeningHours(schedule);
+    }
+
 
     private JsonObject read(String fileName)
     {
@@ -244,6 +281,21 @@ public class JsonReferenceDataLoader implements IReferenceDataLoader
         if (value <= 0)
         {
             throw new IllegalArgumentException(name + " must be positive.");
+        }
+        return value;
+    }
+
+    /**
+     * Validates that a value is finite and nonnegative.
+     *
+     * @param value the value to validate
+     * @param name the value's name for the error message
+     * @return the validated value
+     * @throws IllegalArgumentException if the value is negative or non-finite
+     */
+    private static double nonNegative(double value, String name) {
+        if (!Double.isFinite(value) || value < 0.0) {
+            throw new IllegalArgumentException(name + " must be non-negative.");
         }
         return value;
     }

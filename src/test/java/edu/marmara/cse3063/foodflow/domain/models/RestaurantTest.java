@@ -297,6 +297,32 @@ class RestaurantTest
         }
     }
 
+    @Test
+    void isOpenHandlesRegularOvernightAndMissingDaySchedules()
+    {
+        OpeningHours schedule = new OpeningHours(Map.of(
+                DayOfWeek.FRIDAY, new OpeningHours.TimeRange(LocalTime.of(10, 0), LocalTime.of(22, 0)),
+                DayOfWeek.SATURDAY, new OpeningHours.TimeRange(LocalTime.of(18, 0), LocalTime.of(2, 0))));
+        Restaurant place = new Restaurant("R10", "Night Kitchen", "Turkish", null, "Kadıköy", 25.0,
+                new ArrayList<>(), null, 100.0, schedule);
+
+        assertThrows(IllegalArgumentException.class, () -> place.isOpen(null));
+
+        // 2026-12-11 is Friday
+        assertFalse(place.isOpen(clockAt("2026-12-11T09:59:00")));
+        assertTrue(place.isOpen(clockAt("2026-12-11T10:00:00")));
+        assertFalse(place.isOpen(clockAt("2026-12-11T22:00:00")));
+
+        // 2026-12-12 is Saturday (18:00 -> Sunday 02:00)
+        assertFalse(place.isOpen(clockAt("2026-12-12T17:59:00")));
+        assertTrue(place.isOpen(clockAt("2026-12-12T23:30:00")));
+
+        // 2026-12-13 is Sunday (no Sunday entry, but Saturday overnight carries into 01:59)
+        assertTrue(place.isOpen(clockAt("2026-12-13T01:59:00")));
+        assertFalse(place.isOpen(clockAt("2026-12-13T02:00:00")));
+        assertFalse(place.isOpen(clockAt("2026-12-13T12:00:00")));
+    }
+
     private static List<String> names(Restaurant menu, String category)
     {
         return menu.getItemsByCategory().get(category).stream().map(MenuItem::getName).toList();

@@ -5,7 +5,6 @@ import java.time.DayOfWeek;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Weekly opening hours of a restaurant (BR-10).
@@ -29,8 +28,10 @@ public class OpeningHours
         /** Rejects missing times. */
         public TimeRange
         {
-            Objects.requireNonNull(start, "start");
-            Objects.requireNonNull(end, "end");
+            if (start == null || end == null)
+            {
+                throw new IllegalArgumentException("Start and end times are required.");
+            }
         }
 
         private boolean runsPastMidnight()
@@ -58,7 +59,11 @@ public class OpeningHours
      */
     public OpeningHours(Map<DayOfWeek, TimeRange> schedule)
     {
-        this.schedule = Map.copyOf(Objects.requireNonNull(schedule, "schedule"));
+        if (schedule == null)
+        {
+            throw new IllegalArgumentException("Schedule cannot be null.");
+        }
+        this.schedule = Map.copyOf(schedule);
     }
 
     /**
@@ -69,7 +74,11 @@ public class OpeningHours
      */
     public boolean isOpen(Clock clock)
     {
-        LocalDateTime now = LocalDateTime.now(Objects.requireNonNull(clock, "clock"));
+        if (clock == null)
+        {
+            throw new IllegalArgumentException("Clock cannot be null.");
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
         DayOfWeek day = now.getDayOfWeek();
         LocalTime time = now.toLocalTime();
 

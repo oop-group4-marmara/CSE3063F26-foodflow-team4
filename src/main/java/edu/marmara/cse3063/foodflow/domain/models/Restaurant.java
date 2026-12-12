@@ -7,12 +7,13 @@ import edu.marmara.cse3063.foodflow.domain.repositories.IRestaurantRepository;
 
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -32,12 +33,12 @@ public class Restaurant
     private double deliveryFee;
     private final ArrayList<MenuItem> menu;
     private final String ownerPin;
-    private final double minBasketAmount;
+    private double minBasketAmount;
     private final OpeningHours openingHours;
 
     /**
-     * Creates a restaurant with an empty menu, no owner PIN and no opening hours, so it is
-     * always closed and no owner can log in.
+     * Creates a restaurant with an empty menu, no owner PIN, no minimum basket and open all day,
+     * so no owner can log in.
      */
     public Restaurant(String id, String name, String cuisine, String city, String district, double deliveryFee)
     {
@@ -45,12 +46,12 @@ public class Restaurant
     }
 
     /**
-     * Creates a restaurant with a ready menu, but no owner PIN and no opening hours.
+     * Creates a restaurant with a ready menu, no owner PIN, no minimum basket and open all day.
      */
     public Restaurant(String id, String name, String cuisine, String city, String district, double deliveryFee, ArrayList<MenuItem> menuItems) //for creating a restaurant with a ready menu
     {
         this(id, name, cuisine, city, district, deliveryFee, menuItems, null, 0.0,
-                new OpeningHours(Map.<DayOfWeek, OpeningHours.TimeRange>of()));
+                allDaySchedule());
     }
 
     /**
@@ -63,13 +64,13 @@ public class Restaurant
     public Restaurant(String id, String name, String cuisine, String city, String district, double deliveryFee,
                       List<MenuItem> menuItems, String ownerPin, double minBasketAmount, OpeningHours openingHours)
     {
-        if (!Double.isFinite(minBasketAmount) || minBasketAmount < 0.0)
-        {
-            throw new IllegalArgumentException("Minimum basket must be finite and non-negative.");
-        }
         this.ownerPin = ownerPin == null ? null : requireText(ownerPin, "ownerPin");
-        this.minBasketAmount = minBasketAmount;
-        this.openingHours = Objects.requireNonNull(openingHours, "openingHours");
+        setMinimumBasket(minBasketAmount);
+        if (openingHours == null)
+        {
+            throw new IllegalArgumentException("Opening hours cannot be null.");
+        }
+        this.openingHours = openingHours;
         this.id = requireText(id, "id");
         setName(name);
         setCuisine(cuisine);
@@ -98,14 +99,25 @@ public class Restaurant
     public static void setRepositories(IRestaurantRepository restaurantRepo, IOrderRepository orderRepo,
                                        ICourierRepository courierRepo, IDistrictRepository districtRepo)
     {
-        Objects.requireNonNull(courierRepo, "courierRepo");
-        Objects.requireNonNull(districtRepo, "districtRepo");
-        Objects.requireNonNull(orderRepo, "orderRepo");
+        if (orderRepo == null || courierRepo == null || districtRepo == null)
+        {
+            throw new IllegalArgumentException("Repositories cannot be null.");
+        }
         setRepository(restaurantRepo);
         orderRepository = orderRepo;
     }
 
     /** Connects only the restaurant repository, for use cases that need nothing else. */
+    private static OpeningHours allDaySchedule()
+    {
+        Map<DayOfWeek, OpeningHours.TimeRange> schedule = new EnumMap<>(DayOfWeek.class);
+        for (DayOfWeek day : DayOfWeek.values())
+        {
+            schedule.put(day, new OpeningHours.TimeRange(LocalTime.MIN, LocalTime.MAX));
+        }
+        return new OpeningHours(schedule);
+    }
+
     public static void setRepository(IRestaurantRepository restaurants)
     {
         if (restaurants == null)
@@ -355,10 +367,18 @@ public class Restaurant
         this.deliveryFee = deliveryFee;
     }
 
-    /** @return the smallest subtotal an order may have, in TL (BR-11) */
-    public double getMinBasketAmount()
+    public double getMinimumBasket()
     {
         return minBasketAmount;
+    }
+
+    public final void setMinimumBasket(double minimumBasket)
+    {
+        if (!Double.isFinite(minimumBasket) || minimumBasket < 0.0)
+        {
+            throw new IllegalArgumentException("Minimum basket must be finite and non-negative.");
+        }
+        this.minBasketAmount = minimumBasket;
     }
 
     /** @return the weekly schedule */

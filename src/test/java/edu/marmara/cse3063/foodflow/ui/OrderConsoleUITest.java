@@ -21,6 +21,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
+import edu.marmara.cse3063.foodflow.domain.models.District;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -39,7 +41,7 @@ class OrderConsoleUITest
                 new ArrayList<>(List.of(kebab)));
         var restaurants = new TestRestaurantRepository(restaurant);
         Customer.setRepositories(customers, restaurants,
-                new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository());
+                new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository(Map.of("Kadıköy", new District("Kadıköy", Map.of(), 2.0))));
         Restaurant.setRepository(restaurants);
         customers.save(new Customer("Alice", "alice@example.com", new Address("Kadıköy", "Moda Street")));
     }
@@ -57,8 +59,8 @@ class OrderConsoleUITest
         assertTrue(receipt.contains("Restaurant: Kebapçı Mehmet"));
         assertTrue(receipt.contains("2 x Adana Kebap @ 180.00 TL = 360.00 TL"));
         assertTrue(receipt.contains("Subtotal: 360.00 TL"));
-        assertTrue(receipt.contains("Delivery fee: 25.00 TL"));
-        assertTrue(receipt.contains("Total: 385.00 TL"));
+        assertTrue(receipt.contains("Delivery fee: 29.00 TL"));
+        assertTrue(receipt.contains("Total: 389.00 TL"));
         assertTrue(receipt.contains("Delivery address: Moda Street, Kadıköy"));
         assertTrue(receipt.contains("Payment method: Cash on delivery"));
         assertTrue(receipt.contains("Your cart is empty."));
@@ -88,13 +90,14 @@ class OrderConsoleUITest
     }
 
     @Test
-    void customerMenuRejectsTheRemovedCancelOption() throws Exception
+    void customerMenuShowsStatusAndCourierInOrderHistoryAndRejectsRemovedCancelOption() throws Exception
     {
         String output = run(ADD_KEBAB_TO_CART + "3\ny\n6\n5\n0\n");
 
         assertFalse(output.contains("6. Cancel order"));
         assertTrue(output.contains("Please enter one of the available options."));
         assertTrue(output.contains("Order #1 - Kebapçı Mehmet - PLACED"));
+        assertTrue(output.contains("Courier: Unassigned"));
     }
 
     private String run(String script)
@@ -107,5 +110,4 @@ class OrderConsoleUITest
         }
         return bytes.toString(StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
-
 }

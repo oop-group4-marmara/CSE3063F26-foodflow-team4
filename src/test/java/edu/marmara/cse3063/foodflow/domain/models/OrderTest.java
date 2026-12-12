@@ -52,7 +52,7 @@ class OrderTest
                 new ArrayList<>(List.of(kebab, ayran)));
         restaurants = new TestRestaurantRepository(restaurant);
         Customer.setRepositories(customers, restaurants,
-                new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository());
+                new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository(Map.of("Kadıköy", new District("Kadıköy", Map.of("Beşiktaş", 9.5), 2.0))));
     }
 
     private void fillCart()
@@ -112,8 +112,8 @@ class OrderTest
         assertEquals("Kebapçı Mehmet", preview.getRestaurant().getName());
         assertEquals(2, preview.getLines().size());
         assertEquals(436.5, preview.getSubtotal(), 1e-9);
-        assertEquals(30.0, preview.getDeliveryFee(), 1e-9);
-        assertEquals(466.5, preview.getTotal(), 1e-9);
+        assertEquals(29.0, preview.getDeliveryFee(), 1e-9);
+        assertEquals(465.5, preview.getTotal(), 1e-9);
         assertEquals(PaymentMethod.CASH_ON_DELIVERY, preview.getPaymentMethod());
         assertEquals(2, customer.getCart().getLines().size());
         assertEquals(OrderStatus.CHECKOUT, preview.getStatus());
@@ -136,7 +136,7 @@ class OrderTest
         assertEquals("Kadıköy", order.getDeliveryAddress().district());
         assertEquals("Moda Street", order.getDeliveryAddress().street());
         assertEquals(436.5, order.getSubtotal(), 1e-9);
-        assertEquals(30.0, order.getDeliveryFee(), 1e-9);
+        assertEquals(29.0, order.getDeliveryFee(), 1e-9);
         assertEquals(order.getSubtotal() + order.getDeliveryFee(), order.getTotal(), 1e-9);
 
         OrderLine first = order.getLines().get(0);
@@ -157,7 +157,7 @@ class OrderTest
             {
                 throw new IllegalStateException("Save failed");
             }
-        }, new JsonDistrictRepository());
+        }, new JsonDistrictRepository(Map.of("Kadıköy", new District("Kadıköy", Map.of("Beşiktaş", 9.5), 2.0))));
 
         assertThrows(IllegalStateException.class, () -> customer.placeOrder(CASH, CLOCK));
         assertEquals(2, customer.getCart().getLines().size());
@@ -201,7 +201,31 @@ class OrderTest
         restaurant.setDeliveryFee(99.0);
 
         assertEquals("Adana Kebap", order.getLines().get(0).getItemName());
-        assertEquals(466.5, order.getTotal(), 1e-9);
+        assertEquals(465.5, order.getTotal(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("BR-11: order below minimum basket is refused and leaves cart unchanged")
+    void belowMinimumBasketIsRefused()
+    {
+        restaurant.setMinimumBasket(200.0);
+        customer.addItemToCart(restaurant.getId(), kebab.getId(), 1, CLOCK);
+
+        assertThrows(IllegalStateException.class, () -> customer.placeOrder(CASH, CLOCK));
+        assertEquals(1, customer.getCart().getLines().size());
+        assertTrue(customer.getOrders().isEmpty());
+    }
+
+    @Test
+    @DisplayName("BR-11: order exactly at minimum basket succeeds")
+    void exactlyAtMinimumBasketSucceeds()
+    {
+        restaurant.setMinimumBasket(180.0);
+        customer.addItemToCart(restaurant.getId(), kebab.getId(), 1, CLOCK);
+
+        Order placed = customer.placeOrder(CASH, CLOCK);
+        assertEquals(OrderStatus.PLACED, placed.getStatus());
+        assertTrue(customer.getCart().isEmpty());
     }
 
     @Test
@@ -232,14 +256,17 @@ class OrderTest
         var districts = Map.of("Kadıköy", new District("Kadıköy", Map.of(), 2.0));
 
         Customer.setRepositories(customers, restaurants, new SqliteOrderRepository(database, customers, restaurants),
-                new IDistrictRepository() {
+                new IDistrictRepository()
+                {
                     @Override
-                    public Optional<District> findByName(String name) {
+                    public Optional<District> findByName(String name)
+                    {
                         return Optional.ofNullable(districts.get(name));
                     }
 
                     @Override
-                    public Map<String, District> findAllAsMap() {
+                    public Map<String, District> findAllAsMap()
+                    {
                         return districts;
                     }
                 });

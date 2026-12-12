@@ -12,7 +12,6 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Scanner;
 
@@ -36,9 +35,13 @@ public class OwnerMenu
      */
     public OwnerMenu(Scanner input, PrintStream output, Clock clock)
     {
-        this.input = Objects.requireNonNull(input, "input");
-        this.output = Objects.requireNonNull(output, "output");
-        this.clock = Objects.requireNonNull(clock, "clock");
+        if (input == null || output == null || clock == null)
+        {
+            throw new IllegalArgumentException("Input, output and clock are required.");
+        }
+        this.input = input;
+        this.output = output;
+        this.clock = clock;
     }
 
     /** Logs an owner in and serves commands until the owner logs out or input ends. */

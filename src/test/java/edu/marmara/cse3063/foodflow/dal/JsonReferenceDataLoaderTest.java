@@ -9,16 +9,22 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JsonReferenceDataLoaderTest
 {
     private static final Path DATA = Path.of("data");
+    private static final Clock MONDAY_NOON = Clock.fixed(Instant.parse("2026-11-16T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock TUESDAY_NOON = Clock.fixed(Instant.parse("2026-11-17T12:00:00Z"), ZoneOffset.UTC);
 
     @TempDir
     Path tempDir;
@@ -32,9 +38,67 @@ class JsonReferenceDataLoaderTest
         for (Restaurant restaurant : restaurants.values())
         {
             items += restaurant.getMenuItems().size();
+            assertTrue(restaurant.getMinimumBasket() >= 0.0);
+            assertTrue(restaurant.isOpen(MONDAY_NOON));
         }
         assertEquals(6, restaurants.size());
         assertEquals(35, items);
+    }
+
+    @Test
+    void loadsRestaurantMinimumBasketAndOpeningHours() throws Exception
+    {
+        Files.writeString(tempDir.resolve("restaurants.json"), """
+                {
+                  "restaurants": [
+                    {
+                      "id": "R01",
+                      "name": "Test Kitchen",
+                      "cuisine": "Turkish",
+                      "district": "Kadıköy",
+                      "deliveryFee": 25.0,
+                      "minimumBasket": 150.0,
+                      "openingHours": {
+                        "MONDAY": "09:00-22:00",
+                        "TUESDAY": null
+                      },
+                      "menu": [
+                        { "id": "M1", "name": "Kebap", "category": "Main", "price": 180.0 }
+                      ]
+                    }
+                  ]
+                }
+                """);
+
+        Map<String, Restaurant> restaurants = new JsonReferenceDataLoader(tempDir).loadRestaurants();
+        Restaurant loaded = restaurants.get("R01");
+
+        assertEquals(150.0, loaded.getMinimumBasket());
+        assertTrue(loaded.isOpen(MONDAY_NOON));
+        assertFalse(loaded.isOpen(TUESDAY_NOON));
+    }
+
+    @Test
+    void negativeMinimumBasketIsRefused() throws Exception
+    {
+        Files.writeString(tempDir.resolve("restaurants.json"), """
+                {
+                  "restaurants": [
+                    {
+                      "id": "R01",
+                      "name": "Test Kitchen",
+                      "cuisine": "Turkish",
+                      "district": "Kadıköy",
+                      "deliveryFee": 25.0,
+                      "minimumBasket": -10.0,
+                      "openingHours": {},
+                      "menu": []
+                    }
+                  ]
+                }
+                """);
+
+        assertThrows(UncheckedIOException.class, () -> new JsonReferenceDataLoader(tempDir).loadRestaurants());
     }
 
     @Test

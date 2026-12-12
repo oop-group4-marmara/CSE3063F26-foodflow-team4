@@ -15,6 +15,7 @@ public class Order
     private LocalDateTime acceptedAt;
     private int preparationMinutes;
     private String courierId;
+    private String rejectionReason;
     private final Customer customer;
     private final Restaurant restaurant;
     private final Address deliveryAddress;
@@ -34,6 +35,15 @@ public class Order
                  OrderStatus status, LocalDateTime placedAt, LocalDateTime acceptedAt,
                  int preparationMinutes, String courierId)
     {
+        this(orderNumber, customer, restaurant, deliveryAddress, lines, paymentMethod, deliveryFee,
+            status, placedAt, acceptedAt, preparationMinutes, courierId, null);
+    }
+
+    public Order(long orderNumber, Customer customer, Restaurant restaurant, Address deliveryAddress,
+                 ArrayList<OrderLine> lines, PaymentMethod paymentMethod, double deliveryFee,
+                 OrderStatus status, LocalDateTime placedAt, LocalDateTime acceptedAt,
+                 int preparationMinutes, String courierId, String rejectionReason)
+    {
         this(orderNumber, customer, restaurant, deliveryAddress, lines, paymentMethod, deliveryFee);
         if (status == null || placedAt == null)
         {
@@ -44,6 +54,7 @@ public class Order
         this.acceptedAt = acceptedAt;
         this.preparationMinutes = preparationMinutes;
         this.courierId = courierId;
+        this.rejectionReason = rejectionReason;
     }
 
     private Order(long orderNumber, Customer customer, Restaurant restaurant, Address deliveryAddress,
@@ -122,16 +133,55 @@ public class Order
         status = OrderStatus.CANCELLED;
     }
 
+    /**
+     * Accepts the order and records the preparation time and acceptance timestamp.
+     *
+     * @param preparationMinutes the estimated preparation time, from 5 to 90 minutes
+     * @param clock the clock used to determine the acceptance timestamp
+     * @throws IllegalStateException if this order is not in the PLACED state
+     * @throws IllegalArgumentException if the preparation time is outside 5–90 minutes
+     *         or the clock is null
+     */
     public void accept(int preparationMinutes, Clock clock)
     {
-        if (status != OrderStatus.PLACED) throw new IllegalStateException("Only a PLACED order can be accepted.");
+        if (status != OrderStatus.PLACED)
+        {
+            throw new IllegalStateException("Only a PLACED order can be accepted.");
+        }
+
         if (preparationMinutes < 5 || preparationMinutes > 90)
         {
             throw new IllegalArgumentException("Preparation time must be between 5 and 90 minutes.");
         }
+
+        if (clock == null)
+        {
+            throw new IllegalArgumentException("Clock cannot be null.");
+        }
+
         acceptedAt = LocalDateTime.now(clock);
         this.preparationMinutes = preparationMinutes;
         status = OrderStatus.ACCEPTED;
+    }
+
+    /**
+     * Rejects the order and records the reason
+     *
+     * @param reason the reason for rejection
+     * @throws IllegalStateException if this order is not in the PLACED state
+     * @throws IllegalArgumentException if the reason is null or blank
+     */
+    public void reject(String reason) {
+        if (status != OrderStatus.PLACED) {
+            throw new IllegalStateException("Only PLACED orders can be rejected.");
+        }
+
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("Rejection reason is required.");
+        }
+
+        rejectionReason = reason.strip();
+        status = OrderStatus.REJECTED;
     }
 
     public void markReady()
@@ -191,6 +241,7 @@ public class Order
         copy.acceptedAt = acceptedAt;
         copy.preparationMinutes = preparationMinutes;
         copy.courierId = courierId;
+        copy.rejectionReason = rejectionReason;
         copy.version = version;
         return copy;
     }
@@ -225,22 +276,9 @@ public class Order
         return status;
     }
 
-    public void setStatus(OrderStatus status)
+    public String getRejectionReason()
     {
-        if (status == OrderStatus.ACCEPTED)
-        {
-            throw new IllegalArgumentException("Use accept to supply the preparation time and clock.");
-        }
-        if (status == OrderStatus.READY)
-        {
-            markReady();
-            return;
-        }
-        if (status == null)
-        {
-            throw new IllegalArgumentException("Status cannot be null.");
-        }
-        this.status = status;
+        return rejectionReason;
     }
 
     public PaymentMethod getPaymentMethod()
