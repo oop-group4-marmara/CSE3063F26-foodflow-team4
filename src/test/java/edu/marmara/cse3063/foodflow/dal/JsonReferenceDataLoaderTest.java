@@ -9,6 +9,9 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -20,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class JsonReferenceDataLoaderTest
 {
     private static final Path DATA = Path.of("data");
+    private static final Clock MONDAY_NOON = Clock.fixed(Instant.parse("2026-11-16T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock TUESDAY_NOON = Clock.fixed(Instant.parse("2026-11-17T12:00:00Z"), ZoneOffset.UTC);
 
     @TempDir
     Path tempDir;
@@ -34,7 +39,7 @@ class JsonReferenceDataLoaderTest
         {
             items += restaurant.getMenuItems().size();
             assertTrue(restaurant.getMinimumBasket() >= 0.0);
-            assertFalse(restaurant.getOpeningHours().isEmpty());
+            assertTrue(restaurant.isOpen(MONDAY_NOON));
         }
         assertEquals(6, restaurants.size());
         assertEquals(35, items);
@@ -69,7 +74,8 @@ class JsonReferenceDataLoaderTest
         Restaurant loaded = restaurants.get("R01");
 
         assertEquals(150.0, loaded.getMinimumBasket());
-        assertEquals(1, loaded.getOpeningHours().size());
+        assertTrue(loaded.isOpen(MONDAY_NOON));
+        assertFalse(loaded.isOpen(TUESDAY_NOON));
     }
 
     @Test

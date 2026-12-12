@@ -34,11 +34,7 @@ public class MenuItem
 
     public final void setName(String name)
     {
-        if (name == null)
-        {
-            throw new IllegalArgumentException("Name cannot be null.");
-        }
-        this.name = name;
+        this.name = requireText(name, "name");
     }
 
     public String getCategory()
@@ -48,11 +44,7 @@ public class MenuItem
 
     public final void setCategory(String category)
     {
-        if (category == null)
-        {
-            throw new IllegalArgumentException("Category cannot be null.");
-        }
-        this.category = category;
+        this.category = requireText(category, "category");
     }
 
     public double getPrice()
@@ -77,5 +69,15 @@ public class MenuItem
     public void setAvailable(boolean available)
     {
         this.available = available;
+    }
+
+
+    private static String requireText(String value, String fieldName)
+    {
+        if (value == null || value.isBlank())
+        {
+            throw new IllegalArgumentException(fieldName + " must not be blank.");
+        }
+        return value;
     }
 }

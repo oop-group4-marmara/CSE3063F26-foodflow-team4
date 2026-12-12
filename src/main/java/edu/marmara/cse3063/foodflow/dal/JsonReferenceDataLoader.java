@@ -10,6 +10,7 @@ import com.google.gson.Strictness;
 import edu.marmara.cse3063.foodflow.domain.models.Courier;
 import edu.marmara.cse3063.foodflow.domain.models.District;
 import edu.marmara.cse3063.foodflow.domain.models.MenuItem;
+import edu.marmara.cse3063.foodflow.domain.models.OpeningHours;
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
 import edu.marmara.cse3063.foodflow.domain.repositories.IReferenceDataLoader;
 
@@ -184,22 +185,23 @@ public class JsonReferenceDataLoader implements IReferenceDataLoader
 
         //used this number() since it was used below too
         double minimumBasket = nonNegative(number(data, "minimumBasket"), "minimumBasket");
-        Map<DayOfWeek, Restaurant.OpeningHours> openingHours = parseOpeningHours(object(data.get("openingHours"), "openingHours"));
+        OpeningHours openingHours = parseOpeningHours(object(data.get("openingHours"), "openingHours"));
+        String ownerPin = data.has("ownerPin") ? text(data.get("ownerPin"), "ownerPin") : null;
 
         return new Restaurant(text(data.get("id"), "id"), text(data.get("name"), "name"),
                 text(data.get("cuisine"), "cuisine"), null, text(data.get("district"), "district"),
-                number(data, "deliveryFee"), minimumBasket, openingHours, menu);
+                number(data, "deliveryFee"), menu, ownerPin, minimumBasket, openingHours);
     }
 
     /**
-     * Parses opening intervals keyed by weekday i.e "MONDAY", "TUESDAY" etc. into a schedule map
+     * Parses opening intervals keyed by weekday i.e "MONDAY", "TUESDAY" etc. into opening hours
      *
      * @param hoursObject JSON object mapping weekday names to "HH:MM-HH:MM" intervals
-     * @return the parsed schedule
+     * @return the parsed opening hours
      * @throws IllegalArgumentException if a weekday or interval value is invalid
      */
-    private static Map<DayOfWeek, Restaurant.OpeningHours> parseOpeningHours(JsonObject hoursObject) {
-        Map<DayOfWeek, Restaurant.OpeningHours> schedule = new EnumMap<>(DayOfWeek.class);
+    private static OpeningHours parseOpeningHours(JsonObject hoursObject) {
+        Map<DayOfWeek, OpeningHours.TimeRange> schedule = new EnumMap<>(DayOfWeek.class);
         for (Map.Entry<String, JsonElement> entry : hoursObject.entrySet()) {
             DayOfWeek day = DayOfWeek.valueOf(entry.getKey().strip().toUpperCase(Locale.ROOT));
             if (entry.getValue().isJsonNull()) {
@@ -211,9 +213,9 @@ public class JsonReferenceDataLoader implements IReferenceDataLoader
             }
             LocalTime opensAt = LocalTime.parse(interval[0].strip());
             LocalTime closesAt = LocalTime.parse(interval[1].strip());
-            schedule.put(day, new Restaurant.OpeningHours(opensAt, closesAt));
+            schedule.put(day, new OpeningHours.TimeRange(opensAt, closesAt));
         }
-        return schedule;
+        return new OpeningHours(schedule);
     }
 
 
