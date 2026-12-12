@@ -87,6 +87,19 @@ class OrderRepositoryTest
     }
 
     @Test
+    void staleCancellationCannotOverwriteASavedAcceptance()
+    {
+        Order placed = place("R01");
+        Order otherCopy = repository.findById(1).orElseThrow();
+        placed.accept(15, CLOCK);
+        repository.save(placed);
+
+        otherCopy.cancel();
+        assertThrows(IllegalStateException.class, () -> repository.save(otherCopy));
+        assertEquals(OrderStatus.ACCEPTED, repository.findById(1).orElseThrow().getStatus());
+    }
+
+    @Test
     void waitingOrdersIncludeOnlyUnassignedAcceptedOrReadyOrdersInAcceptanceOrder()
     {
         Order later = place("R01");

@@ -53,9 +53,10 @@ public class SqliteOrderRepository implements IOrderRepository
     /**
      * Saves a new order and its lines in one transaction or updates an existing order.
      * A new order receives its generated number after the transaction commits.
+     * A saved cancellation is final, and a new cancellation requires a placed order.
      *
      * @param order the order to persist
-     * @throws IllegalStateException if a new order is outside the placed state or the write fails
+     * @throws IllegalStateException if the order cannot be saved in its requested state or the write fails
      */
     @Override
     public synchronized void save(Order order)
@@ -170,18 +171,23 @@ public class SqliteOrderRepository implements IOrderRepository
                      UPDATE orders
                      SET status = ?, courier_id = ?, preperation_minutes = ?, accepted_at = ?
                      WHERE order_number = ?
+                       AND CASE WHEN ? = 'CANCELLED' THEN status IN ('PLACED', 'CANCELLED')
+                                ELSE status <> 'CANCELLED'
+                           END
                      """;
         try (var statement = connection.prepareStatement(sql))
         {
-            statement.setString(1, order.getStatus().name());
+            String status = order.getStatus().name();
+            statement.setString(1, status);
             statement.setString(2, order.getCourierId());
             statement.setInt(3, order.getPreparationMinutes());
             LocalDateTime acceptedAt = order.getAcceptedAt();
             statement.setString(4, acceptedAt == null ? null : acceptedAt.toString());
             statement.setInt(5, number);
+            statement.setString(6, status);
             if (statement.executeUpdate() != 1)
             {
-                throw new IllegalStateException("Unknown order " + number + ".");
+                throw new IllegalStateException("Order " + number + " is missing or its saved status prevents this update.");
             }
         }
     }
