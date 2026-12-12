@@ -5,9 +5,9 @@ FoodFlow is a console-based food ordering application built as the CSE3063 (Obje
 ## Prerequisites
 
 | Tool  | Version |
-|-------|-------- |
-| Java  | JDK 21 |
-| Maven | 3.9.x |
+|-------|---------|
+| Java  | JDK 21  |
+| Maven | 3.9.x   |
 
 ## Build, run and test
 
@@ -38,33 +38,21 @@ Customers remain in memory until exit. Restaurant data is loaded from `data/rest
 ├── docs/                         # Vision, use cases, glossary, iteration plans, UML diagrams
 ├── src/main/java/edu/marmara/cse3063/foodflow/
 │   ├── App.java                  # Application entry point and object wiring
-│   ├── domain/                   # Core business entities
-│   ├── application/              # Use case services and DTOs
-│   ├── infrastructure/           # Repositories and JSON loading
+│   ├── domain/                   # Models, business rules and repository interfaces
+│   ├── dal/                       # SQLite repositories, district lookup and JSON loading
 │   └── ui/                       # Console UI
 └── pom.xml
 ```
 
 ## Layers and packages
 
-FoodFlow follows a traditional layered architecture. All packages live under `edu.marmara.cse3063.foodflow`. Each layer has a `LAYER-DEFINITION.md` file with its rules.
+FoodFlow has three layers under `edu.marmara.cse3063.foodflow`. The root-package `App` wires the repositories at startup and starts the console.
 
-```
-ui  ──►  application  ──►  domain
-infrastructure  ──►  application  ──►  domain
-```
-
-### `domain`
-Holds the core business models
-
-### `application`
-Implements the use cases as service methods.
-
-### `infrastructure`
-Handles data access.
-
-### `ui`
-The console user interface.
+| Layer | Responsibility |
+| --- | --- |
+| [UI](src/main/java/edu/marmara/cse3063/foodflow/ui/LAYER-DEFINITION.md) | Reads console input, keeps track of the active customer and renders domain models directly. |
+| [Domain](src/main/java/edu/marmara/cse3063/foodflow/domain/LAYER-DEFINITION.md) | Owns registration, restaurant filtering, cart rules and order placement. Defines the repository interfaces in `domain.repositories`. |
+| [Data access](src/main/java/edu/marmara/cse3063/foodflow/dal/LAYER-DEFINITION.md) | Implements domain repository interfaces and loads JSON reference data and SQLite state. |
 
 ## Documentation
 

@@ -4,7 +4,7 @@ import java.util.Objects;
 
 public class CartLine
 {
-    private static final int MAX_QUANTITY = 20;
+    static final int MAX_QUANTITY = 20;
 
     private final MenuItem menuItem;
     private int quantity;

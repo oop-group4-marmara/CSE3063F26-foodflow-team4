@@ -1,21 +1,21 @@
 package edu.marmara.cse3063.foodflow.ui;
 
-import edu.marmara.cse3063.foodflow.application.dtos.RegisterCustomerDto;
-import edu.marmara.cse3063.foodflow.application.interfaces.ICustomerService;
+import edu.marmara.cse3063.foodflow.domain.models.Customer;
 
 import java.io.PrintStream;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Consumer;
 
 final class WelcomeMenu
 {
-    private final ICustomerService customerService;
+    private final Consumer<Customer> onIdentified;
     private final ConsoleInput input;
     private final PrintStream output;
 
-    WelcomeMenu(ICustomerService customerService, ConsoleInput input, PrintStream output)
+    WelcomeMenu(Consumer<Customer> onIdentified, ConsoleInput input, PrintStream output)
     {
-        this.customerService = customerService;
+        this.onIdentified = onIdentified;
         this.input = input;
         this.output = output;
     }
@@ -53,9 +53,9 @@ final class WelcomeMenu
                 if (value.isEmpty()) return false;
                 if (value.get().trim().equals("0")) return true;
                 fields[index] = value.get();
-                if (index == 1) customerService.validateRegistrationEmail(fields[index]);
+                if (index == 1) Customer.validateRegistrationEmail(fields[index]);
             }
-            customerService.registerCustomer(new RegisterCustomerDto(fields[0], fields[1], fields[2], fields[3]));
+            onIdentified.accept(Customer.register(fields[0], fields[1], fields[2], fields[3]));
         }
         catch (IllegalArgumentException | IllegalStateException exception)
         {
@@ -74,7 +74,7 @@ final class WelcomeMenu
         if (email.get().trim().equals("0")) return true;
         try
         {
-            customerService.loginExisting(email.get());
+            onIdentified.accept(Customer.loginExisting(email.get()));
         }
         catch (IllegalArgumentException | IllegalStateException exception)
         {
