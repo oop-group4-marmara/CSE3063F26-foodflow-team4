@@ -256,7 +256,7 @@ class RestaurantConsoleUITest
             Customer.setRepositories(customers, restaurants,
                     new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository());
             Restaurant.setRepository(restaurants);
-            try (AuditLogger logger = new AuditLogger(directory.resolve("foodflow.log")))
+            try (AuditLogger logger = new AuditLogger(directory.resolve("foodflow.log"), CLOCK))
             {
                 new ConsoleUI(new ConsoleInput(scanner, output), output, CLOCK, logger).run();
             }

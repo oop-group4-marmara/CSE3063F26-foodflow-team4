@@ -114,7 +114,7 @@ class OrderConsoleUITest
         try (Scanner scanner = new Scanner("2\nalice@example.com\n" + script);
              PrintStream output = new PrintStream(bytes, true, StandardCharsets.UTF_8))
         {
-            try (AuditLogger logger = new AuditLogger(logs.resolve("foodflow.log")))
+            try (AuditLogger logger = new AuditLogger(logs.resolve("foodflow.log"), CLOCK))
             {
                 new ConsoleUI(new ConsoleInput(scanner, output), output, CLOCK, logger).run();
             }

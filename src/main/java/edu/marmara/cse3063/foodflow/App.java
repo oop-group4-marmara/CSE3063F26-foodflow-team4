@@ -79,7 +79,7 @@ public class App {
             return;
         }
 
-        try (AuditLogger logger = new AuditLogger(Path.of("logs", "foodflow.log"));
+        try (AuditLogger logger = new AuditLogger(Path.of("logs", "foodflow.log"), clock);
              Scanner scanner = new Scanner(System.in, StandardCharsets.UTF_8)) {
             var input = new ConsoleInput(scanner, System.out);
             new ConsoleUI(input, System.out, clock, logger).run();

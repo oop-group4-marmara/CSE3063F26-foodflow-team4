@@ -4,8 +4,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.logging.FileHandler;
 import java.util.logging.Formatter;
@@ -29,13 +29,14 @@ public final class AuditLogger implements AutoCloseable
      * Opens the log file for appending, creating its folder if needed.
      *
      * @param logFilePath the log file, such as {@code logs/foodflow.log}
+     * @param clock       the application clock that stamps each line
      * @throws UncheckedIOException if the file cannot be opened
      */
-    public AuditLogger(Path logFilePath)
+    public AuditLogger(Path logFilePath, Clock clock)
     {
-        if (logFilePath == null)
+        if (logFilePath == null || clock == null)
         {
-            throw new IllegalArgumentException("Log file path cannot be null.");
+            throw new IllegalArgumentException("Log file path and clock are required.");
         }
         try
         {
@@ -55,7 +56,7 @@ public final class AuditLogger implements AutoCloseable
             @Override
             public String format(LogRecord record)
             {
-                LocalDateTime time = LocalDateTime.ofInstant(record.getInstant(), ZoneId.systemDefault());
+                LocalDateTime time = LocalDateTime.now(clock);
                 return TIME.format(time) + " " + record.getMessage() + System.lineSeparator();
             }
         });

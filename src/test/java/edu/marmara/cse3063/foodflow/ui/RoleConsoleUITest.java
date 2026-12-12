@@ -152,7 +152,7 @@ class RoleConsoleUITest
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (Scanner scanner = new Scanner(script);
              PrintStream output = new PrintStream(bytes, true, StandardCharsets.UTF_8);
-             AuditLogger logger = new AuditLogger(logs.resolve("foodflow.log")))
+             AuditLogger logger = new AuditLogger(logs.resolve("foodflow.log"), CLOCK))
         {
             new ConsoleUI(new ConsoleInput(scanner, output), output, CLOCK, logger).run();
         }
