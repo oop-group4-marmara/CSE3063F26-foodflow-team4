@@ -1,0 +1,103 @@
+package edu.marmara.cse3063.foodflow.dal;
+
+import edu.marmara.cse3063.foodflow.domain.models.Courier;
+import edu.marmara.cse3063.foodflow.domain.models.District;
+import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class JsonReferenceDataLoaderTest
+{
+    private static final Path DATA = Path.of("data");
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void loadsAllRestaurantsAndMenuItems()
+    {
+        Map<String, Restaurant> restaurants = new JsonReferenceDataLoader(DATA).loadRestaurants();
+
+        int items = 0;
+        for (Restaurant restaurant : restaurants.values())
+        {
+            items += restaurant.getMenuItems().size();
+        }
+        assertEquals(6, restaurants.size());
+        assertEquals(35, items);
+    }
+
+    @Test
+    void loadsDistrictsWithDistancesInBothDirections()
+    {
+        Map<String, District> districts = new JsonReferenceDataLoader(DATA).loadDistricts();
+
+        assertEquals(6, districts.size());
+        assertEquals(5.2, districts.get("Kadıköy").distances().get("Üsküdar"));
+        assertEquals(5.2, districts.get("Üsküdar").distances().get("Kadıköy"));
+        assertEquals(2.0, districts.get("Kadıköy").sameDistrictKm());
+    }
+
+    @Test
+    void loadsCouriersAsOfflineWithoutJobs()
+    {
+        List<Courier> couriers = new JsonReferenceDataLoader(DATA).loadCouriers();
+
+        assertEquals(6, couriers.size());
+        assertEquals("C01", couriers.get(0).getId());
+        assertEquals("Ahmet Kaya", couriers.get(0).getName());
+        for (Courier courier : couriers)
+        {
+            assertFalse(courier.isOnline());
+            assertFalse(courier.getActiveOrderId().isPresent());
+        }
+    }
+
+    @Test
+    void missingFileIsRefused()
+    {
+        JsonReferenceDataLoader loader = new JsonReferenceDataLoader(tempDir);
+
+        assertThrows(UncheckedIOException.class, loader::loadCouriers);
+    }
+
+    @Test
+    void malformedJsonIsRefused() throws Exception
+    {
+        Files.writeString(tempDir.resolve("couriers.json"), "{ \"couriers\": [ ");
+
+        assertThrows(UncheckedIOException.class, () -> new JsonReferenceDataLoader(tempDir).loadCouriers());
+    }
+
+    @Test
+    void distanceToUnknownDistrictIsRefused() throws Exception
+    {
+        Files.writeString(tempDir.resolve("districts.json"), """
+                { "districts": ["Kadıköy", "Üsküdar"], "sameDistrictKm": 2.0,
+                  "distances": [ { "a": "Kadıköy", "b": "Atlantis", "km": 3.0 } ] }
+                """);
+
+        assertThrows(UncheckedIOException.class, () -> new JsonReferenceDataLoader(tempDir).loadDistricts());
+    }
+
+    @Test
+    void missingDistancePairIsRefused() throws Exception
+    {
+        Files.writeString(tempDir.resolve("districts.json"), """
+                { "districts": ["Kadıköy", "Üsküdar", "Şişli"], "sameDistrictKm": 2.0,
+                  "distances": [ { "a": "Kadıköy", "b": "Üsküdar", "km": 5.2 } ] }
+                """);
+
+        assertThrows(UncheckedIOException.class, () -> new JsonReferenceDataLoader(tempDir).loadDistricts());
+    }
+}

@@ -1,26 +1,37 @@
 package edu.marmara.cse3063.foodflow.dal;
 
+import edu.marmara.cse3063.foodflow.domain.models.Courier;
+import edu.marmara.cse3063.foodflow.domain.models.MenuItem;
+import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
-
-public class DatabaseManager
+public class DatabaseManager implements AutoCloseable
 {
-    
+    private static final Path DEFAULT_DATABASE = Path.of("data", "state", "foodflow.db");
+    private static final Path DEFAULT_SCHEMA = Path.of("docs", "schema.sql");
     private static final List<String> REQUIRED_TABLES =
             List.of("customers", "couriers", "menu_items", "orders", "order_lines");
 
     private final Path databasePath;
     private final Path schemaPath;
+
+    public DatabaseManager()
+    {
+        this(DEFAULT_DATABASE, DEFAULT_SCHEMA);
+    }
 
     public DatabaseManager(Path databasePath, Path schemaPath)
     {
@@ -40,13 +51,19 @@ public class DatabaseManager
         return Files.exists(databasePath);
     }
 
-    
     public Connection openConnection() throws SQLException
     {
-        
-        Connection connection = DriverManager.getConnection("jdbc:sqlite:" + databasePath);
+        Path folder = databasePath.toAbsolutePath().getParent();
+        try
+        {
+            Files.createDirectories(folder);
+        }
+        catch (IOException exception)
+        {
+            throw new SQLException("Could not create the folder " + folder + ".", exception);
+        }
 
-        
+        Connection connection = DriverManager.getConnection("jdbc:sqlite:" + databasePath);
         try (Statement statement = connection.createStatement())
         {
             statement.execute("PRAGMA foreign_keys = ON");
@@ -155,10 +172,66 @@ public class DatabaseManager
         }
     }
 
+    public void seedReferenceData(Map<String, Restaurant> restaurants, List<Courier> couriers)
+    {
+        if (restaurants == null || couriers == null)
+        {
+            throw new IllegalArgumentException("Restaurants and couriers are required.");
+        }
+        String insertMenuItem = "INSERT INTO menu_items (id, restaurant_id, name, category, price, available) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
+        String insertCourier = "INSERT INTO couriers (id, name, district, pin, online, active_order_id) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
+        try (Connection connection = openConnection())
+        {
+            connection.setAutoCommit(false);
+            try (PreparedStatement menuStatement = connection.prepareStatement(insertMenuItem);
+                 PreparedStatement courierStatement = connection.prepareStatement(insertCourier))
+            {
+                for (Restaurant restaurant : restaurants.values())
+                {
+                    for (MenuItem item : restaurant.getMenuItems())
+                    {
+                        menuStatement.setString(1, item.getId());
+                        menuStatement.setString(2, restaurant.getId());
+                        menuStatement.setString(3, item.getName());
+                        menuStatement.setString(4, item.getCategory());
+                        menuStatement.setDouble(5, item.getPrice());
+                        menuStatement.setInt(6, item.isAvailable() ? 1 : 0);
+                        menuStatement.executeUpdate();
+                    }
+                }
+                for (Courier courier : couriers)
+                {
+                    courierStatement.setString(1, courier.getId());
+                    courierStatement.setString(2, courier.getName());
+                    courierStatement.setString(3, courier.getDistrict());
+                    courierStatement.setString(4, courier.getPin());
+                    courierStatement.setInt(5, courier.isOnline() ? 1 : 0);
+                    courierStatement.setObject(6, courier.getActiveOrderId().orElse(null));
+                    courierStatement.executeUpdate();
+                }
+                connection.commit();
+            }
+            catch (SQLException exception)
+            {
+                connection.rollback();
+                throw exception;
+            }
+        }
+        catch (SQLException exception)
+        {
+            throw new IllegalStateException("Could not save the reference data.", exception);
+        }
+    }
+
+    @Override
+    public void close()
+    {
+    }
+
     private static IllegalStateException damaged(String reason)
     {
         return new IllegalStateException("The state database is damaged: " + reason + ".");
     }
-
-    
 }

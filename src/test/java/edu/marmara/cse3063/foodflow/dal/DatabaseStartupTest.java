@@ -37,6 +37,33 @@ class DatabaseStartupTest
     }
 
     @Test
+    void seedStoresAllMenuItemsAndOfflineCouriers() throws SQLException
+    {
+        JsonReferenceDataLoader loader = new JsonReferenceDataLoader(Path.of("data"));
+        database.initializeSchema();
+
+        database.seedReferenceData(loader.loadRestaurants(), loader.loadCouriers());
+
+        assertEquals(35, count("SELECT COUNT(*) FROM menu_items"));
+        assertEquals(6, count("SELECT COUNT(*) FROM couriers"));
+        assertEquals(0, count("SELECT COUNT(*) FROM couriers WHERE online = 1 OR active_order_id IS NOT NULL"));
+        assertDoesNotThrow(() -> database.checkIntegrity());
+    }
+
+    @Test
+    void failedSeedSavesNothing() throws SQLException
+    {
+        JsonReferenceDataLoader loader = new JsonReferenceDataLoader(Path.of("data"));
+        database.initializeSchema();
+        execute("INSERT INTO couriers (id, name, district, pin) VALUES ('C06', 'Taken', 'Kadıköy', '0000')");
+
+        assertThrows(IllegalStateException.class,
+                () -> database.seedReferenceData(loader.loadRestaurants(), loader.loadCouriers()));
+        assertEquals(0, count("SELECT COUNT(*) FROM menu_items"));
+        assertEquals(1, count("SELECT COUNT(*) FROM couriers"));
+    }
+
+    @Test
     void rejectsMissingPaths()
     {
         assertThrows(IllegalArgumentException.class, () -> new DatabaseManager(null, SCHEMA));
@@ -130,6 +157,17 @@ class DatabaseStartupTest
         try (Connection connection = database.openConnection(); Statement statement = connection.createStatement())
         {
             statement.execute(sql);
+        }
+    }
+
+    private int count(String sql) throws SQLException
+    {
+        try (Connection connection = database.openConnection();
+             Statement statement = connection.createStatement();
+             ResultSet rows = statement.executeQuery(sql))
+        {
+            rows.next();
+            return rows.getInt(1);
         }
     }
 
