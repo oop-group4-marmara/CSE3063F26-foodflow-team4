@@ -213,7 +213,7 @@ public class Customer
             return restaurant.getDeliveryFee();
         }
         District district = result.get();
-        return district.deliveryFeeTo(deliveryAddress.district());
+        return district.calculateDeliveryFeeTo(deliveryAddress.district());
     }
 
     public List<Order> getOrders()

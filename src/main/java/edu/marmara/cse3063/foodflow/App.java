@@ -49,10 +49,10 @@ public class App {
             customerRepository.loadAll();
             orderRepository.loadAll();
 
-            Customer.setRepositories(customerRepository, restaurantRepository, orderRepository,
-                    new JsonDistrictRepository(districts));
+            var districtRepository = new JsonDistrictRepository(districts);
+            Customer.setRepositories(customerRepository, restaurantRepository, orderRepository, districtRepository);
             Restaurant.setRepository(restaurantRepository);
-            Courier.setRepository(new SqliteCourierRepository(database));
+            Courier.setRepositories(new SqliteCourierRepository(database), orderRepository, districtRepository);
         } catch (UncheckedIOException exception) {
             System.err.println("Error: Could not load reference data. FoodFlow did not start. "
                     + exception.getCause().getMessage());
