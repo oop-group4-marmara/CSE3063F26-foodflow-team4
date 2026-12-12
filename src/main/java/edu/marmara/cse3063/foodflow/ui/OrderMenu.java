@@ -1,42 +1,37 @@
 package edu.marmara.cse3063.foodflow.ui;
 
-import edu.marmara.cse3063.foodflow.application.dtos.*;
-import edu.marmara.cse3063.foodflow.application.interfaces.IOrderService;
+import edu.marmara.cse3063.foodflow.domain.models.Customer;
+import edu.marmara.cse3063.foodflow.domain.models.Order;
+import edu.marmara.cse3063.foodflow.domain.models.PaymentMethod;
 
 import java.io.PrintStream;
+import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
 final class OrderMenu
 {
-    private final IOrderService orderService;
     private final ConsoleInput input;
     private final ConsoleRenderer renderer;
     private final PrintStream output;
+    private final Clock clock;
 
-    OrderMenu(IOrderService orderService, ConsoleInput input, ConsoleRenderer renderer, PrintStream output)
+    OrderMenu(ConsoleInput input, ConsoleRenderer renderer, PrintStream output, Clock clock)
     {
-        this.orderService = orderService;
         this.input = input;
         this.renderer = renderer;
         this.output = output;
+        this.clock = clock;
     }
 
-    boolean place(CustomerDto customer)
+    boolean place(Customer customer)
     {
         output.println();
         output.println("Place order");
         try
         {
-            OrderPreviewDto preview = orderService.previewOrder(customer.getEmail());
-            output.println("Restaurant: " + preview.getRestaurantName());
-            renderer.printOrderLines(preview.getLines());
-            renderer.printAmount("Subtotal", preview.getSubtotal());
-            renderer.printAmount("Delivery fee", preview.getDeliveryFee());
-            renderer.printAmount("Total", preview.getTotal());
-            output.println("Delivery address: " + preview.getStreet() + ", " + preview.getDistrict());
-            output.println("Payment method: " + ConsoleRenderer.formatPaymentMethod(preview.getPaymentMethod()));
+            renderer.printOrderSummary(Order.checkout(customer));
             output.println();
             while (true)
             {
@@ -51,7 +46,7 @@ final class OrderMenu
                 if (normalized.equals("y") || normalized.equals("yes")) break;
                 output.println("Please answer y or n.");
             }
-            renderer.printReceipt(orderService.placeOrder(customer.getEmail()));
+            renderer.printReceipt(customer.placeOrder(PaymentMethod.CASH_ON_DELIVERY.name(), clock));
         }
         catch (IllegalArgumentException | IllegalStateException exception)
         {
@@ -60,18 +55,18 @@ final class OrderMenu
         return true;
     }
 
-    void showOrders(CustomerDto customer)
+    void showOrders(Customer customer)
     {
         output.println();
         output.println("My orders");
         try
         {
-            List<OrderDto> orders = orderService.getCustomerOrders(customer.getEmail());
+            List<Order> orders = customer.getOrders();
             if (orders.isEmpty()) output.println("You have not placed any orders yet.");
-            for (OrderDto order : orders)
+            for (Order order : orders)
             {
                 output.println();
-                output.println("Order #" + order.getOrderNumber() + " - " + order.getRestaurantName()
+                output.println("Order #" + order.getOrderNumber() + " - " + order.getRestaurant().getName()
                         + " - " + order.getStatus());
                 renderer.printOrderLines(order.getLines());
                 renderer.printAmount("Total", order.getTotal());

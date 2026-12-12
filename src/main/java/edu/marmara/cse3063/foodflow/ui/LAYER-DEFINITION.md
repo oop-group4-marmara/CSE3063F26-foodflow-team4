@@ -1,9 +1,8 @@
-# UI Layer
+# UI layer
 
-The console UI displays menus, parses selections, calls Application service interfaces and prints their results. It handles expected validation failures with friendly messages and keeps navigation running.
+Console menus collect input, call domain model methods and present the results. They pass the active `Customer` between menus and render `Restaurant`, `Cart` and `Order` objects directly.
 
-- No business rules, repository access, JSON loading or Domain entity imports belong here.
-- Structured service inputs and outputs use Application DTOs.
-- `ConsoleInput` reads complete lines from one injected scanner. It does not create or close the reader.
-- `ConsoleUI` owns navigation, including form cancellation and normal end-of-input handling.
-- The root-package `App` creates repositories and services, connects them to the UI and manages the scanner lifetime.
+- `ConsoleUI` tracks the current customer and handles navigation.
+- `ConsoleInput` reads complete lines from the injected scanner. Menus handle cancellation, validation messages and end of input.
+- `ConsoleRenderer` formats menus, cart totals, order previews and receipts.
+- The root-package `App` connects repositories to the domain models and manages the scanner lifetime.

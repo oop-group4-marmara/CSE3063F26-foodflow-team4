@@ -2,21 +2,22 @@
 
 ## Purpose
 
-Defines the application's core business models. It is shared and used by Infrastructure and Application layers.
+Defines the application's core business models and business logic. It is used by the UI and Infrastructure layers.
 
 ## Responsibilities
 
 - Define entities.
 - Represent entity properties and relationships between entities.
-- Enforce rules related to an entity's own state.
+- Enforce business rules, including rules related to an entity's own state.
+- Define repository interfaces in `domain.repositories`.
 
 ## Dependency Rules
 
 - Does not depend on any layer.
 
-Application uses Domain entities when executing business logic. It converts the results returned to the UI into its own DTOs.
+The UI calls Domain methods and uses Domain models directly.
 
-Domain objects do not load or save their own data; data access is the responsibility of Infrastructure.
+Domain uses its repository interfaces to load and save data. Infrastructure implements those interfaces and handles data access.
 
 ## Naming Conventions
 

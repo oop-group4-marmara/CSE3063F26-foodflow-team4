@@ -8,7 +8,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.Strictness;
 import edu.marmara.cse3063.foodflow.domain.models.MenuItem;
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
-import edu.marmara.cse3063.foodflow.application.repositories.IRestaurantRepository;
+import edu.marmara.cse3063.foodflow.domain.repositories.IRestaurantRepository;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -35,12 +36,12 @@ public class RestaurantRepository implements IRestaurantRepository
     }
 
     @Override
-    public ArrayList<Restaurant> getAllRestaurants()
+    public ArrayList<Restaurant> getAllRestaurants() //this is written as findAll in diagrams. I left it as it is but either document or method signature should change
     {
         ArrayList<Restaurant> result = new ArrayList<>();
         for (Restaurant restaurant : restaurants.values())
         {
-            result.add(copyRestaurant(restaurant));
+            result.add(copyWithMenu(restaurant, restaurant.getMenuItems()));
         }
         return result;
     }
@@ -49,7 +50,18 @@ public class RestaurantRepository implements IRestaurantRepository
     public Restaurant getRestaurantById(String id)
     {
         Restaurant restaurant = restaurants.get(Objects.requireNonNull(id, "id"));
-        return restaurant == null ? null : copyRestaurant(restaurant);
+        return restaurant == null ? null : copyWithMenu(restaurant, restaurant.getMenuItems());
+    }
+
+    @Override
+    public void save(Restaurant restaurant)
+    {
+        Restaurant catalogEntry = restaurants.get(restaurant.getId());
+        if (catalogEntry == null)
+        {
+            throw new IllegalArgumentException("Unknown restaurant ID: " + restaurant.getId());
+        }
+        restaurants.put(restaurant.getId(), copyWithMenu(catalogEntry, restaurant.getMenuItems()));
     }
 
     private static Map<String, Restaurant> loadRestaurants(Path dataFile) throws IOException
@@ -86,8 +98,18 @@ public class RestaurantRepository implements IRestaurantRepository
             for (JsonElement entry : requireArray(data.get("menu"), "menu"))
             {
                 JsonObject item = requireObject(entry, "menu item");
-                menuItems.add(createMenuItem(requireString(item, "id"), requireString(item, "name"),
-                        requireString(item, "category"), requireNumber(item, "price")));
+                MenuItem menuItem = new MenuItem(requireString(item, "id"), requireString(item, "name"),
+                        requireString(item, "category"), requireNumber(item, "price"));
+                if (item.has("available"))
+                {
+                    JsonElement available = item.get("available");
+                    if (!available.isJsonPrimitive() || !available.getAsJsonPrimitive().isBoolean())
+                    {
+                        throw new IllegalArgumentException("available must be a JSON boolean.");
+                    }
+                    menuItem.setAvailable(available.getAsBoolean());
+                }
+                menuItems.add(menuItem);
             }
             // The current catalog omits city; do not invent a location for it.
             String city = data.has("city") && !data.get("city").isJsonNull()
@@ -101,20 +123,17 @@ public class RestaurantRepository implements IRestaurantRepository
         }
     }
 
-    private static Restaurant copyRestaurant(Restaurant restaurant)
+    private static Restaurant copyWithMenu(Restaurant restaurant, List<MenuItem> menu)
     {
         ArrayList<MenuItem> menuItems = new ArrayList<>();
-        for (MenuItem item : restaurant.getMenuItems())
+        for (MenuItem item : menu)
         {
-            menuItems.add(createMenuItem(item.getId(), item.getName(), item.getCategory(), item.getPrice()));
+            MenuItem copy = new MenuItem(item.getId(), item.getName(), item.getCategory(), item.getPrice());
+            copy.setAvailable(item.isAvailable());
+            menuItems.add(copy);
         }
         return new Restaurant(restaurant.getId(), restaurant.getName(), restaurant.getCuisine(),
                 restaurant.getCity(), restaurant.getDistrict(), restaurant.getDeliveryFee(), menuItems);
-    }
-
-    private static MenuItem createMenuItem(String id, String name, String category, double price)
-    {
-        return new MenuItem(id, name, category, price);
     }
 
     private static JsonObject requireObject(JsonElement value, String fieldName)
