@@ -1,17 +1,21 @@
 package edu.marmara.cse3063.foodflow.domain.models;
 
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryCustomerRepository;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryOrderRepository;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.TestRestaurantRepository;
+import edu.marmara.cse3063.foodflow.dal.TestDatabase;
+import edu.marmara.cse3063.foodflow.dal.SqliteCustomerRepository;
+import edu.marmara.cse3063.foodflow.dal.JsonDistrictRepository;
+import edu.marmara.cse3063.foodflow.dal.SqliteOrderRepository;
+import edu.marmara.cse3063.foodflow.dal.TestRestaurantRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -20,14 +24,16 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("fast")
 public class CustomerTest
 {
-    private InMemoryCustomerRepository repository;
+    private SqliteCustomerRepository repository;
 
     @BeforeEach
-    public void setUp()
+    public void setUp(@TempDir Path directory)
     {
-        repository = new InMemoryCustomerRepository();
-        Customer.setRepositories(repository, new TestRestaurantRepository(),
-                new InMemoryOrderRepository(), district -> Optional.empty());
+        var database = TestDatabase.create(directory);
+        repository = new SqliteCustomerRepository(database);
+        var restaurants = new TestRestaurantRepository();
+        Customer.setRepositories(repository, restaurants,
+                new SqliteOrderRepository(database, repository, restaurants), new JsonDistrictRepository());
     }
 
     @Test
@@ -41,7 +47,10 @@ public class CustomerTest
         assertEquals("Kadıköy", customer.getAddress().district());
         assertEquals("Moda st.", customer.getAddress().street());
         assertTrue(repository.findByEmail("alice@example.com").isPresent());
-        assertSame(customer, Customer.findByEmail("alice@example.com").orElseThrow());
+        Customer saved = Customer.findByEmail("alice@example.com").orElseThrow();
+        assertEquals(customer.getName(), saved.getName());
+        assertEquals(customer.getEmail(), saved.getEmail());
+        assertEquals(customer.getAddress(), saved.getAddress());
     }
 
     @ParameterizedTest

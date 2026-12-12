@@ -1,4 +1,4 @@
-package edu.marmara.cse3063.foodflow.infrastructure.repositories;
+package edu.marmara.cse3063.foodflow.dal;
 
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
 import edu.marmara.cse3063.foodflow.domain.repositories.IRestaurantRepository;
@@ -6,6 +6,7 @@ import edu.marmara.cse3063.foodflow.domain.repositories.IRestaurantRepository;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 public class TestRestaurantRepository implements IRestaurantRepository
 {
@@ -26,9 +27,9 @@ public class TestRestaurantRepository implements IRestaurantRepository
     }
 
     @Override
-    public Restaurant getRestaurantById(String id)
+    public Optional<Restaurant> findById(String id)
     {
-        return restaurants.get(id);
+        return Optional.ofNullable(restaurants.get(id));
     }
     @Override
     public void save(Restaurant restaurant)

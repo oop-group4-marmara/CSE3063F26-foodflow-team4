@@ -1,22 +1,25 @@
 package edu.marmara.cse3063.foodflow.ui;
 
+import edu.marmara.cse3063.foodflow.dal.TestDatabase;
 import edu.marmara.cse3063.foodflow.domain.models.Address;
 import edu.marmara.cse3063.foodflow.domain.models.Customer;
 import edu.marmara.cse3063.foodflow.domain.models.MenuItem;
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.TestRestaurantRepository;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryCustomerRepository;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryOrderRepository;
+import edu.marmara.cse3063.foodflow.dal.JsonDistrictRepository;
+import edu.marmara.cse3063.foodflow.dal.TestRestaurantRepository;
+import edu.marmara.cse3063.foodflow.dal.SqliteCustomerRepository;
+import edu.marmara.cse3063.foodflow.dal.SqliteOrderRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Timeout;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Scanner;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,9 +27,8 @@ import static org.junit.jupiter.api.Assertions.*;
 @Timeout(5)
 class CartConsoleUITest
 {
-    private Customer customer;
     @BeforeEach
-    void setUp() throws Exception
+    void setUp(@TempDir Path directory)
     {
         Restaurant kebap = new Restaurant("R01", "Kebapçı Mehmet", "Turkish", null, "Kadıköy", 25.0,
                 new ArrayList<>(List.of(new MenuItem("R01-01", "Lahmacun", "Main", 140.0),
@@ -35,11 +37,11 @@ class CartConsoleUITest
                 new ArrayList<>(List.of(new MenuItem("R02-01", "Margherita", "Pizza", 320.0))));
         var restaurants = new TestRestaurantRepository(kebap, pizza);
 
-        InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
-        customer = new Customer("Alice", "alice@example.com", new Address("Kadıköy", "Moda Street"));
-        customers.save(customer);
+        var database = TestDatabase.create(directory);
+        SqliteCustomerRepository customers = new SqliteCustomerRepository(database);
+        customers.save(new Customer("Alice", "alice@example.com", new Address("Kadıköy", "Moda Street")));
         Customer.setRepositories(customers, restaurants,
-                new InMemoryOrderRepository(), district -> Optional.empty());
+                new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository());
         Restaurant.setRepository(restaurants);
     }
 
@@ -54,20 +56,22 @@ class CartConsoleUITest
         assertTrue(output.contains("R01-01   2 x Lahmacun @ 140.00 TL = 280.00 TL"));
         assertTrue(output.contains("Subtotal: 280.00 TL"));
         assertTrue(output.contains("Total: 305.00 TL"));
-        assertEquals(2, customer.getCart().getLines().getFirst().getQuantity());
     }
 
     @Test
     void refusedAdditionsAreReportedAndLeaveTheCartUnchanged()
     {
         String output = run("1\n3\nR01\n1\nR01-01\n21\n1\nR01-01\ntwo\n1\nR01-01\n1\n0\n"
-                + "3\nR02\n1\nR02-01\n1\n0\n0\n0\n");
+                + "3\nR02\n1\nR02-01\n1\n0\n0\n4\n0\n0\n");
 
         assertTrue(output.contains("Error: Quantity must be between 1 and 20."));
         assertTrue(output.contains("Error: Quantity must be a whole number between 1 and 20."));
         assertTrue(output.contains("Error: Adding an item from another restaurant is refused."));
-        assertEquals(1, customer.getCart().getLines().size());
-        assertEquals("R01", customer.getCart().getRestaurant().getId());
+        String cart = output.substring(output.lastIndexOf("\nCart\n"));
+        assertTrue(cart.contains("Restaurant: Kebapçı Mehmet"));
+        assertTrue(cart.contains("R01-01   1 x Lahmacun"));
+        assertTrue(cart.contains("Subtotal: 140.00 TL"));
+        assertFalse(cart.contains("Margherita"));
     }
 
     @Test
@@ -79,8 +83,9 @@ class CartConsoleUITest
         assertTrue(output.contains("The quantity was changed."));
         assertTrue(output.contains("Error: Quantity can't be higher than 20!"));
         assertTrue(output.contains("The item was removed from the cart."));
-        assertEquals(1, customer.getCart().getLines().size());
-        assertEquals(3, customer.getCart().getLines().getFirst().getQuantity());
+        String cart = output.substring(output.lastIndexOf("\nCart\n"));
+        assertTrue(cart.contains("R01-01   3 x Lahmacun"));
+        assertFalse(cart.contains("R01-05"));
     }
 
     @Test
@@ -91,7 +96,6 @@ class CartConsoleUITest
         assertTrue(output.contains("The cart is now empty."));
         assertTrue(output.contains("Your cart is empty."));
         assertTrue(output.contains("Error: The cart must contain at least one menu item."));
-        assertTrue(customer.getCart().getLines().isEmpty());
     }
 
     @Test
