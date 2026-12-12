@@ -1,6 +1,7 @@
-package edu.marmara.cse3063.foodflow.infrastructure.repositories;
+package edu.marmara.cse3063.foodflow.dal;
 
 import edu.marmara.cse3063.foodflow.domain.models.Address;
+import edu.marmara.cse3063.foodflow.domain.models.Courier;
 import edu.marmara.cse3063.foodflow.domain.models.Customer;
 import edu.marmara.cse3063.foodflow.domain.models.MenuItem;
 import edu.marmara.cse3063.foodflow.domain.models.Order;
@@ -9,31 +10,39 @@ import edu.marmara.cse3063.foodflow.domain.models.PaymentMethod;
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class InMemoryOrderRepositoryTest
+class OrderRepositoryTest
 {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T10:00:00Z"), ZoneOffset.UTC);
-    private final InMemoryOrderRepository repository = new InMemoryOrderRepository();
+    private SqliteOrderRepository repository;
     private final Customer customer = new Customer("Alice", "alice@example.com", new Address("Moda", "Main Street"));
 
     @BeforeEach
-    void setUp()
+    void setUp(@TempDir Path directory)
     {
         var menu = new ArrayList<>(List.of(new MenuItem("M1", "Soup", "Starter", 40)));
         var restaurants = new TestRestaurantRepository(
                 new Restaurant("R01", "Cafe One", "Turkish", null, "Moda", 20, menu),
                 new Restaurant("R02", "Cafe Two", "Turkish", null, "Moda", 20, menu));
-        Customer.setRepositories(new InMemoryCustomerRepository(), restaurants, repository, id -> Optional.empty());
+        var database = TestDatabase.create(directory, Map.of(), List.of(
+                new Courier("C1", "Courier One", "Moda", "1234", true, null),
+                new Courier("C2", "Courier Two", "Moda", "1234", true, null)));
+        var customers = new SqliteCustomerRepository(database);
+        customers.save(customer);
+        repository = new SqliteOrderRepository(database, customers, restaurants);
+        Customer.setRepositories(customers, restaurants, repository, new JsonDistrictRepository());
     }
 
     private Order place(String restaurantId)
@@ -75,6 +84,19 @@ class InMemoryOrderRepositoryTest
         otherCopy.accept(15, CLOCK);
         assertThrows(IllegalStateException.class, () -> repository.save(otherCopy));
         assertEquals(OrderStatus.CANCELLED, repository.findById(1).orElseThrow().getStatus());
+    }
+
+    @Test
+    void staleCancellationCannotOverwriteASavedAcceptance()
+    {
+        Order placed = place("R01");
+        Order otherCopy = repository.findById(1).orElseThrow();
+        placed.accept(15, CLOCK);
+        repository.save(placed);
+
+        otherCopy.cancel();
+        assertThrows(IllegalStateException.class, () -> repository.save(otherCopy));
+        assertEquals(OrderStatus.ACCEPTED, repository.findById(1).orElseThrow().getStatus());
     }
 
     @Test

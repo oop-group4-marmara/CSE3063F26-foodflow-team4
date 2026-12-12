@@ -5,9 +5,9 @@ FoodFlow is a console-based food ordering application built as the CSE3063 (Obje
 ## Prerequisites
 
 | Tool  | Version |
-|-------|-------- |
-| Java  | JDK 21 |
-| Maven | 3.9.x |
+|-------|---------|
+| Java  | JDK 21  |
+| Maven | 3.9.x   |
 
 ## Build, run and test
 
@@ -39,7 +39,7 @@ Customers remain in memory until exit. Restaurant data is loaded from `data/rest
 ├── src/main/java/edu/marmara/cse3063/foodflow/
 │   ├── App.java                  # Application entry point and object wiring
 │   ├── domain/                   # Models, business rules and repository interfaces
-│   ├── infrastructure/           # Repository implementations, in-memory storage and JSON loading
+│   ├── dal/                       # SQLite repositories, district lookup and JSON loading
 │   └── ui/                       # Console UI
 └── pom.xml
 ```
@@ -52,7 +52,7 @@ FoodFlow has three layers under `edu.marmara.cse3063.foodflow`. The root-package
 | --- | --- |
 | [UI](src/main/java/edu/marmara/cse3063/foodflow/ui/LAYER-DEFINITION.md) | Reads console input, keeps track of the active customer and renders domain models directly. |
 | [Domain](src/main/java/edu/marmara/cse3063/foodflow/domain/LAYER-DEFINITION.md) | Owns registration, restaurant filtering, cart rules and order placement. Defines the repository interfaces in `domain.repositories`. |
-| [Infrastructure](src/main/java/edu/marmara/cse3063/foodflow/infrastructure/LAYER-DEFINITION.md) | Implements the domain repository interfaces for the JSON catalog and in-memory customer and order stores. |
+| [Data access](src/main/java/edu/marmara/cse3063/foodflow/dal/LAYER-DEFINITION.md) | Implements domain repository interfaces and loads JSON reference data and SQLite state. |
 
 ## Documentation
 

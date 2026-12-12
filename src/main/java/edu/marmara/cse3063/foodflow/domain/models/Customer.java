@@ -169,7 +169,7 @@ public class Customer
         {
             throw new IllegalArgumentException("Restaurant ID must not be blank.");
         }
-        Restaurant restaurant = restaurantRepository.getRestaurantById(restaurantId.strip());
+        Restaurant restaurant = restaurantRepository.findById(restaurantId.strip()).orElse(null);
         cart.addItem(restaurant, itemId, quantity);
     }
 

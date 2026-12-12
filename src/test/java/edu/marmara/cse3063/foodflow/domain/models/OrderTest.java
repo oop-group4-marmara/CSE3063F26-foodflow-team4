@@ -1,12 +1,18 @@
 package edu.marmara.cse3063.foodflow.domain.models;
 
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryCustomerRepository;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryOrderRepository;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.TestRestaurantRepository;
+import edu.marmara.cse3063.foodflow.domain.repositories.IDistrictRepository;
+import edu.marmara.cse3063.foodflow.dal.DatabaseManager;
+import edu.marmara.cse3063.foodflow.dal.TestDatabase;
+import edu.marmara.cse3063.foodflow.dal.SqliteCustomerRepository;
+import edu.marmara.cse3063.foodflow.dal.JsonDistrictRepository;
+import edu.marmara.cse3063.foodflow.dal.SqliteOrderRepository;
+import edu.marmara.cse3063.foodflow.dal.TestRestaurantRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -25,7 +31,8 @@ class OrderTest
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T10:30:00Z"), ZoneOffset.UTC);
     private static final String CASH = PaymentMethod.CASH_ON_DELIVERY.name();
 
-    private InMemoryCustomerRepository customers;
+    private DatabaseManager database;
+    private SqliteCustomerRepository customers;
     private Customer customer;
     private TestRestaurantRepository restaurants;
     private Restaurant restaurant;
@@ -33,9 +40,10 @@ class OrderTest
     private MenuItem ayran;
 
     @BeforeEach
-    void setUp() throws Exception
+    void setUp(@TempDir Path directory) throws Exception
     {
-        customers = new InMemoryCustomerRepository();
+        database = TestDatabase.create(directory);
+        customers = new SqliteCustomerRepository(database);
         customer = new Customer("Alice", EMAIL, new Address("Kadıköy", "Moda Street"));
         customers.save(customer);
         kebab = new MenuItem("M1", "Adana Kebap", "Main", 180.0);
@@ -43,7 +51,8 @@ class OrderTest
         restaurant = new Restaurant("R01", "Kebapçı Mehmet", "Turkish", null, "Kadıköy", 30.0,
                 new ArrayList<>(List.of(kebab, ayran)));
         restaurants = new TestRestaurantRepository(restaurant);
-        Customer.setRepositories(customers, restaurants, new InMemoryOrderRepository(), district -> Optional.empty());
+        Customer.setRepositories(customers, restaurants,
+                new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository());
     }
 
     private void fillCart()
@@ -76,7 +85,6 @@ class OrderTest
                 return null;
             }
         };
-        customers.save(noAddress);
         noAddress.getCart().addItem(restaurant, kebab.getId(), 1);
 
         IllegalStateException error = assertThrows(IllegalStateException.class,
@@ -142,14 +150,14 @@ class OrderTest
     void failedSavePreservesTheCart() throws Exception
     {
         fillCart();
-        Customer.setRepositories(customers, restaurants, new InMemoryOrderRepository()
+        Customer.setRepositories(customers, restaurants, new SqliteOrderRepository(database, customers, restaurants)
         {
             @Override
             public void save(Order order)
             {
                 throw new IllegalStateException("Save failed");
             }
-        }, district -> Optional.empty());
+        }, new JsonDistrictRepository());
 
         assertThrows(IllegalStateException.class, () -> customer.placeOrder(CASH, CLOCK));
         assertEquals(2, customer.getCart().getLines().size());
@@ -220,9 +228,21 @@ class OrderTest
     @Test
     void checkoutAndPlacementUseTheSameConfiguredDistrictFee()
     {
-        Customer.setRepositories(customers, restaurants, new InMemoryOrderRepository(),
-                district -> Optional.of(new District(district, Map.of(), 2.0)));
         fillCart();
+        var districts = Map.of("Kadıköy", new District("Kadıköy", Map.of(), 2.0));
+
+        Customer.setRepositories(customers, restaurants, new SqliteOrderRepository(database, customers, restaurants),
+                new IDistrictRepository() {
+                    @Override
+                    public Optional<District> findByName(String name) {
+                        return Optional.ofNullable(districts.get(name));
+                    }
+
+                    @Override
+                    public Map<String, District> findAllAsMap() {
+                        return districts;
+                    }
+                });
 
         assertEquals(29.0, Order.checkout(customer).getDeliveryFee());
         assertEquals(29.0, customer.placeOrder(CASH, CLOCK).getDeliveryFee());

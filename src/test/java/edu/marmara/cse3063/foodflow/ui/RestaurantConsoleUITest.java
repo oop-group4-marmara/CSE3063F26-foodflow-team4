@@ -1,14 +1,17 @@
 package edu.marmara.cse3063.foodflow.ui;
 
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.TestRestaurantRepository;
+import edu.marmara.cse3063.foodflow.dal.TestDatabase;
+import edu.marmara.cse3063.foodflow.dal.JsonDistrictRepository;
+import edu.marmara.cse3063.foodflow.dal.TestRestaurantRepository;
 import edu.marmara.cse3063.foodflow.domain.repositories.IRestaurantRepository;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryCustomerRepository;
+import edu.marmara.cse3063.foodflow.dal.SqliteCustomerRepository;
 import edu.marmara.cse3063.foodflow.domain.models.Address;
 import edu.marmara.cse3063.foodflow.domain.models.Customer;
 import edu.marmara.cse3063.foodflow.domain.models.MenuItem;
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryOrderRepository;
+import edu.marmara.cse3063.foodflow.dal.SqliteOrderRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,6 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -28,6 +32,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @Timeout(5)
 class RestaurantConsoleUITest
 {
+    @TempDir
+    private Path directory;
+
     private static final Restaurant TURKISH = new Restaurant(
             "R01", "Kebapçı Mehmet", "Turkish", null, "Kadıköy", 25.0, new ArrayList<>(List.of(
                     new MenuItem("R01-01", "Lahmacun", "Main", 140.0),
@@ -241,10 +248,11 @@ class RestaurantConsoleUITest
         try (Scanner scanner = new Scanner("2\nalice@example.com\n" + script);
              PrintStream output = new PrintStream(bytes, true, StandardCharsets.UTF_8))
         {
-            InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+            var database = TestDatabase.create(directory);
+            SqliteCustomerRepository customers = new SqliteCustomerRepository(database);
             customers.save(new Customer("Alice", "alice@example.com", new Address("Kadıköy", "Moda Street")));
             Customer.setRepositories(customers, restaurants,
-                    new InMemoryOrderRepository(), district -> Optional.empty());
+                    new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository());
             Restaurant.setRepository(restaurants);
             new ConsoleUI(new ConsoleInput(scanner, output), output).run();
         }

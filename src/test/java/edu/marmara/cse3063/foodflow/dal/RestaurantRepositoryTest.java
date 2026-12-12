@@ -1,20 +1,22 @@
-package edu.marmara.cse3063.foodflow.infrastructure.repositories;
+package edu.marmara.cse3063.foodflow.dal;
 
 import edu.marmara.cse3063.foodflow.domain.models.Cart;
 import edu.marmara.cse3063.foodflow.domain.models.MenuItem;
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
-import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class RestaurantRepositoryTest
 {
     @Test
-    void menuChangesAreVisibleOnSubsequentReads() throws IOException
+    void menuChangesAreVisibleOnSubsequentReads(@TempDir Path directory)
     {
-        var repository = new RestaurantRepository();
+        var repository = createRepository(directory);
         Restaurant.setRepository(repository);
         Restaurant restaurant = Restaurant.requireById("R01");
         MenuItem added = restaurant.addMenuItem("Soup", "Starter", 65);
@@ -33,9 +35,9 @@ class RestaurantRepositoryTest
     }
 
     @Test
-    void rejectedChangesLeaveTheMenuIntact() throws IOException
+    void rejectedChangesLeaveTheMenuIntact(@TempDir Path directory)
     {
-        var repository = new RestaurantRepository();
+        var repository = createRepository(directory);
         Restaurant.setRepository(repository);
         Restaurant restaurant = Restaurant.requireById("R01");
         MenuItem first = restaurant.getMenuItems().getFirst();
@@ -47,7 +49,14 @@ class RestaurantRepositoryTest
         Restaurant unknown = new Restaurant("unknown", "Cafe", "Cafe", null, "Moda", 0);
         assertThrows(IllegalArgumentException.class, () -> unknown.addMenuItem("Tea", "Drink", 10));
         assertTrue(unknown.getMenuItems().isEmpty());
-        assertNull(repository.getRestaurantById("unknown"));
+        assertTrue(repository.findById("unknown").isEmpty());
+    }
+
+    private static SqliteRestaurantRepository createRepository(Path directory)
+    {
+        var catalog = new JsonReferenceDataLoader(Path.of("data")).loadRestaurants();
+        var database = TestDatabase.create(directory, catalog, List.of());
+        return new SqliteRestaurantRepository(database, catalog);
     }
 
     private static MenuItem item(Restaurant restaurant, String id)

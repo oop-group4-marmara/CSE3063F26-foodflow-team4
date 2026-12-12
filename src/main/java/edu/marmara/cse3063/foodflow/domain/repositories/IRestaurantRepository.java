@@ -2,11 +2,12 @@ package edu.marmara.cse3063.foodflow.domain.repositories;
 
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
 
-import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 public interface IRestaurantRepository
 {
-    ArrayList<Restaurant> findAll();
-    Restaurant getRestaurantById(String id);
+    List<Restaurant> findAll();
+    Optional<Restaurant> findById(String id);
     void save(Restaurant restaurant);
 }

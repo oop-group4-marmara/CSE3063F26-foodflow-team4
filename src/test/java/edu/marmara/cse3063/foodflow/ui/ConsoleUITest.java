@@ -1,11 +1,16 @@
 package edu.marmara.cse3063.foodflow.ui;
 
+import edu.marmara.cse3063.foodflow.dal.DatabaseManager;
+import edu.marmara.cse3063.foodflow.dal.TestDatabase;
 import edu.marmara.cse3063.foodflow.domain.models.Address;
 import edu.marmara.cse3063.foodflow.domain.models.Customer;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryCustomerRepository;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.InMemoryOrderRepository;
-import edu.marmara.cse3063.foodflow.infrastructure.repositories.TestRestaurantRepository;
+import edu.marmara.cse3063.foodflow.dal.SqliteCustomerRepository;
+import edu.marmara.cse3063.foodflow.dal.JsonDistrictRepository;
+import edu.marmara.cse3063.foodflow.dal.SqliteOrderRepository;
+import edu.marmara.cse3063.foodflow.dal.TestRestaurantRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -14,6 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.Optional;
 import java.util.Scanner;
 import java.util.stream.Stream;
@@ -23,10 +29,18 @@ import static org.junit.jupiter.api.Assertions.*;
 @Timeout(5)
 class ConsoleUITest
 {
+    private DatabaseManager database;
+
+    @BeforeEach
+    void setUp(@TempDir Path directory)
+    {
+        database = TestDatabase.create(directory);
+    }
+
     @Test
     void welcomeMenuRetriesUnknownOptionsThenExits()
     {
-        RecordingCustomers customers = new RecordingCustomers();
+        RecordingCustomers customers = new RecordingCustomers(database);
         String output = run("9\n0\n", customers);
 
         assertTrue(output.contains("1. Register a new customer"));
@@ -40,7 +54,7 @@ class ConsoleUITest
     @Test
     void completedRegistrationSavesCustomerDetailsAndOpensCustomerMenu()
     {
-        RecordingCustomers customers = new RecordingCustomers();
+        RecordingCustomers customers = new RecordingCustomers(database);
         String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n9\n0\n", customers);
 
         assertEquals(1, customers.registrationCalls);
@@ -63,7 +77,7 @@ class ConsoleUITest
     })
     void registrationCanBeCancelledAtEveryFieldWithoutSubmitting(String script)
     {
-        RecordingCustomers customers = new RecordingCustomers();
+        RecordingCustomers customers = new RecordingCustomers(database);
         String output = run(script, customers);
 
         assertEquals(0, customers.registrationCalls);
@@ -79,7 +93,7 @@ class ConsoleUITest
     })
     void endOfInputBeforeSubmittingAnyFormExitsWithoutPartialChanges(String script)
     {
-        RecordingCustomers customers = new RecordingCustomers();
+        RecordingCustomers customers = new RecordingCustomers(database);
         String output = run(script, customers);
 
         assertEquals(0, customers.registrationCalls);
@@ -89,7 +103,7 @@ class ConsoleUITest
     @Test
     void endOfInputAtCustomerMenuExitsNormally()
     {
-        RecordingCustomers customers = new RecordingCustomers();
+        RecordingCustomers customers = new RecordingCustomers(database);
         String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n", customers);
 
         assertEquals(1, customers.registrationCalls);
@@ -100,7 +114,7 @@ class ConsoleUITest
     @Test
     void loginCanBeCancelledWithoutLookingUpCustomer()
     {
-        RecordingCustomers customers = new RecordingCustomers();
+        RecordingCustomers customers = new RecordingCustomers(database);
         String output = run("2\n 0 \n0\n", customers);
 
         assertEquals(0, customers.loginCalls);
@@ -112,7 +126,7 @@ class ConsoleUITest
     @MethodSource("validationErrors")
     void expectedRegistrationErrorsReturnToWelcomeMenu(RuntimeException error)
     {
-        RecordingCustomers customers = new RecordingCustomers();
+        RecordingCustomers customers = new RecordingCustomers(database);
         customers.registrationFailure = error;
         String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n0\n", customers);
 
@@ -124,7 +138,7 @@ class ConsoleUITest
     @Test
     void failedLoginReturnsToWelcomeAndAllowsRetryWithAnotherEmail()
     {
-        InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+        SqliteCustomerRepository customers = new SqliteCustomerRepository(database);
         customers.save(new Customer("Bob Smith", "bob@example.com", new Address("Kadıköy", "Moda Street")));
 
         String output = run("2\ninvalid\n2\nmissing@example.com\n2\nbob@example.com\n0\n", customers);
@@ -137,7 +151,7 @@ class ConsoleUITest
     @Test
     void invalidRegistrationEmailReturnsToWelcomeBeforeAskingForAddress()
     {
-        InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+        SqliteCustomerRepository customers = new SqliteCustomerRepository(database);
 
         String output = run("1\nCihangir\ncihangir\n0\n", customers);
 
@@ -153,7 +167,7 @@ class ConsoleUITest
     @Test
     void earlyEmailErrorAllowsStartingAValidRegistration()
     {
-        InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+        SqliteCustomerRepository customers = new SqliteCustomerRepository(database);
 
         String output = run("1\nCihangir\ncihangir\n"
                 + "1\nCihangir\ncihangir@example.com\nKadıköy\nModa Street\n0\n", customers);
@@ -169,7 +183,7 @@ class ConsoleUITest
     @Test
     void registerChangeCustomerAndLoginKeepRegisteredCustomersInMemory()
     {
-        InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+        SqliteCustomerRepository customers = new SqliteCustomerRepository(database);
 
         String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n2\n2\nBOB@EXAMPLE.COM\n0\n", customers);
 
@@ -183,7 +197,7 @@ class ConsoleUITest
     @Test
     void duplicateRegistrationDoesNotPreventLoggingIntoTheOriginalCustomer()
     {
-        InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+        SqliteCustomerRepository customers = new SqliteCustomerRepository(database);
         String output = run("1\nBob Smith\nbob@example.com\nKadıköy\nModa Street\n2\n"
                 + "1\nOther Customer\nBOB@EXAMPLE.COM\n"
                 + "2\nbob@example.com\n0\n", customers);
@@ -199,7 +213,7 @@ class ConsoleUITest
     @Test
     void unexpectedRepositoryFailuresAreNotConvertedToValidationMessages()
     {
-        RecordingCustomers customers = new RecordingCustomers();
+        RecordingCustomers customers = new RecordingCustomers(database);
         UnsupportedOperationException failure = new UnsupportedOperationException("Unexpected failure");
         customers.registrationFailure = failure;
 
@@ -213,14 +227,15 @@ class ConsoleUITest
                 new IllegalStateException("E-mail is already registered."));
     }
 
-    private String run(String script, InMemoryCustomerRepository customers)
+    private String run(String script, SqliteCustomerRepository customers)
     {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (Scanner scanner = new Scanner(script);
              PrintStream output = new PrintStream(bytes, true, StandardCharsets.UTF_8))
         {
-            Customer.setRepositories(customers, new TestRestaurantRepository(),
-                    new InMemoryOrderRepository(), district -> Optional.empty());
+            var restaurants = new TestRestaurantRepository();
+            Customer.setRepositories(customers, restaurants,
+                    new SqliteOrderRepository(database, customers, restaurants), new JsonDistrictRepository());
             new ConsoleUI(new ConsoleInput(scanner, output), output).run();
         }
         return bytes.toString(StandardCharsets.UTF_8);
@@ -231,12 +246,17 @@ class ConsoleUITest
         return text.split(java.util.regex.Pattern.quote(part), -1).length - 1;
     }
 
-    private static final class RecordingCustomers extends InMemoryCustomerRepository
+    private static final class RecordingCustomers extends SqliteCustomerRepository
     {
         private Customer registration;
         private RuntimeException registrationFailure;
         private int registrationCalls;
         private int loginCalls;
+
+        private RecordingCustomers(DatabaseManager database)
+        {
+            super(database);
+        }
 
         @Override
         public void save(Customer customer)
