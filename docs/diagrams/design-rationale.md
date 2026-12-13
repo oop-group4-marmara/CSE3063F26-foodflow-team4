@@ -8,7 +8,7 @@ FoodFlow enforces a strict three-tier dependency structure where both outer tier
 Contains `App`, console controllers (`ConsoleUI`, `CustomerMenu`, `OwnerMenu`, `CourierMenu`), `InputHelper`, and `AuditLogger`. UI classes depend on `domain.models`. Menus parse console input, invoke methods directly on domain models, read entity getters to format output, and log operations.
 
 **Domain Tier (Domain):**
-Divided into `domain.models` and `domain.repositories`. It doens't contain any imports from UI, DAL, JDBC, or JSON libraries, keeping all business rules completely isolated from I/O and storage concerns.
+Divided into `domain.models` and `domain.repositories`. It doesn't contain any imports from UI, DAL, JDBC, or JSON libraries, keeping all business rules completely isolated from I/O and storage concerns.
 
 **Data Access Tier (DAL):**
 Contains `DatabaseManager`, `JsonReferenceDataLoader`, `JsonDistrictRepository`, and `Sqlite*Repository` implementations. It implements `domain.repositories`, handles manual JDBC `PreparedStatement` queries and transactions, and enforces startup schema and foreign-key integrity checks (BR-18).
@@ -27,4 +27,4 @@ To prevent Domain from depending on SQLite or JSON libraries, `domain.repositori
 ## 4. Startup Seeding (`Seeder`), Wiring & `--time` Clock Injection
 1. **Startup Seeding (`Seeder`):** To keep UI completely decoupled from DAL, `Seeder` resides in `domain.models` and depends on `IReferenceDataLoader`. At startup, `App` invokes `Seeder.seed()`, which calls `loadDistricts()`, `loadRestaurants()`, and `loadCouriers()` sequentially and saves initial aggregates via repositories. Unlike seeders that skip non-empty databases, `Seeder.seed()` runs on every application launch because each run initializes cleanly before runtime persistence takes over.
 2. **Dependency Wiring:** Repository and loader implementations (`Sqlite*Repository`, `JsonDistrictRepository`, `JsonReferenceDataLoader`) are bound to the static repository fields of `Customer`, `Restaurant`, `Courier`, and `Seeder` at startup so UI never references DAL.
-3. **Deterministic `--time` Clock Injection:** `App.parseClock(args)` checks for `--time=YYYY-MM-DD
+3. **Deterministic `--time` Clock Injection:** `App.parseClock(args)` checks for `--time=YYYY-MM-DDTHH:MM` and provides either a fixed or system `java.time.Clock` to domain methods, keeping opening-hours checks, order timestamps, and FIFO dispatch deterministic in tests and demos.
