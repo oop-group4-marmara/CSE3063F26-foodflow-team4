@@ -5,10 +5,18 @@ import edu.marmara.cse3063.foodflow.domain.models.Order;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Stores and finds orders.
+ *
+ * <p>Protected Variations / DIP (applies to all five repository interfaces): the domain owns the
+ * interfaces, the DAL implements them.
+ */
 public interface IOrderRepository
 {
+    /** Finds an order by its number. */
     Optional<Order> findById(int orderId);
 
+    /** Returns the orders of a restaurant. */
     List<Order> findByRestaurantId(String restaurantId);
 
     /** Returns the customer's orders in ascending order number. */

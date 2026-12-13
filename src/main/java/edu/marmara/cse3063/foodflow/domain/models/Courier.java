@@ -30,6 +30,7 @@ public class Courier {
     private boolean online;
     private Integer activeOrderId;
 
+    /** Creates a courier with its current state. */
     public Courier(String id, String name, String district, String pin, boolean online, Integer activeOrderId) {
         this.id = id;
         this.name = name;
@@ -39,6 +40,7 @@ public class Courier {
         this.activeOrderId = activeOrderId;
     }
 
+    /** Connects only the courier repository. */
     public static void setRepository(ICourierRepository couriers) {
         if (couriers == null) {
             throw new IllegalArgumentException("Courier repository cannot be null.");
@@ -46,6 +48,7 @@ public class Courier {
         repository = couriers;
     }
 
+    /** Connects the repositories the courier needs. */
     public static void setRepositories(ICourierRepository couriers, IOrderRepository orders,
                                        IDistrictRepository districts) {
         if (couriers == null || orders == null || districts == null) {
@@ -56,6 +59,7 @@ public class Courier {
         districtRepository = districts;
     }
 
+    /** Logs a courier in. Returns empty if the ID or PIN is wrong. */
     public static Optional<Courier> authenticate(String courierId, String pin) {
         if (courierId == null || courierId.isBlank() || pin == null) {
             return Optional.empty();
@@ -64,6 +68,7 @@ public class Courier {
                 .filter(courier -> pin.equals(courier.getPin()));
     }
 
+    /** Assigns the nearest available courier to the order (BR-15), or returns empty. */
     public static Optional<Courier> assignBestCourier(int orderId, String restaurantDistrict) {
         Optional<Order> foundOrder = orderRepository.findById(orderId);
         if (foundOrder.isEmpty()) {
@@ -216,30 +221,37 @@ public class Courier {
         return activeOrderId != null;
     }
 
+    /** Returns true if the courier is online and has no active order. */
     public boolean isAvailable() {
         return online && !hasActiveJob();
     }
 
+    /** Returns the courier ID. */
     public String getId() {
         return id;
     }
 
+    /** Returns the courier name. */
     public String getName() {
         return name;
     }
 
+    /** Returns the district the courier is in now. */
     public String getDistrict() {
         return district;
     }
 
+    /** Returns the courier PIN. */
     public String getPin() {
         return pin;
     }
 
+    /** Returns true if the courier is online. */
     public boolean isOnline() {
         return online;
     }
 
+    /** Returns the active order ID, or empty if there is none. */
     public Optional<Integer> getActiveOrderId() {
         return Optional.ofNullable(activeOrderId);
     }

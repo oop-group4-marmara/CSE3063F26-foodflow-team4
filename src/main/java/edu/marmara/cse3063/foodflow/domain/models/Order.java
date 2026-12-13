@@ -4,6 +4,13 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 
+/**
+ * An order of a customer from one restaurant.
+ *
+ * <p>GRASP Information Expert: knows its status, so it guards the transitions
+ * (BR-13, BR-14); knows its lines and fee, so it computes subtotal and total.
+ * GRASP Creator: contains and creates OrderLine.
+ */
 public class Order
 {
     private static final long UNNUMBERED = 0;
@@ -24,12 +31,14 @@ public class Order
     private final double subtotal;
     private final double total;
 
+    /** Creates a checkout order with cash on delivery. */
     public Order(long orderNumber, Customer customer, Restaurant restaurant, Address deliveryAddress, ArrayList<OrderLine> lines)
     {
         this(orderNumber, customer, restaurant, deliveryAddress, lines,
                 PaymentMethod.CASH_ON_DELIVERY, restaurant.getDeliveryFee());
     }
 
+    /** Rebuilds a saved order without a rejection reason. */
     public Order(long orderNumber, Customer customer, Restaurant restaurant, Address deliveryAddress,
                  ArrayList<OrderLine> lines, PaymentMethod paymentMethod, double deliveryFee,
                  OrderStatus status, LocalDateTime placedAt, LocalDateTime acceptedAt,
@@ -39,6 +48,7 @@ public class Order
             status, placedAt, acceptedAt, preparationMinutes, courierId, null);
     }
 
+    /** Rebuilds a saved order with all its fields. */
     public Order(long orderNumber, Customer customer, Restaurant restaurant, Address deliveryAddress,
                  ArrayList<OrderLine> lines, PaymentMethod paymentMethod, double deliveryFee,
                  OrderStatus status, LocalDateTime placedAt, LocalDateTime acceptedAt,
@@ -124,6 +134,7 @@ public class Order
         status = OrderStatus.PLACED;
     }
 
+    /** Cancels a PLACED order. */
     public void cancel()
     {
         if (status != OrderStatus.PLACED)
@@ -184,12 +195,14 @@ public class Order
         status = OrderStatus.REJECTED;
     }
 
+    /** Marks an ACCEPTED order as READY. */
     public void markReady()
     {
         if (status != OrderStatus.ACCEPTED) throw new IllegalStateException("Only an ACCEPTED order can be marked ready.");
         status = OrderStatus.READY;
     }
 
+    /** Marks a READY order as PICKED_UP by its assigned courier. */
     public void markPickedUp(String courierId)
     {
         if (this.courierId == null || !this.courierId.equals(courierId))
@@ -200,12 +213,14 @@ public class Order
         status = OrderStatus.PICKED_UP;
     }
 
+    /** Marks a PICKED_UP order as DELIVERED. */
     public void markDelivered()
     {
         if (status != OrderStatus.PICKED_UP) throw new IllegalStateException("Only a PICKED_UP order can be delivered.");
         status = OrderStatus.DELIVERED;
     }
 
+    /** Assigns a courier to an order that is waiting for one. */
     public void assignCourier(String courierId)
     {
         if (!isWaitingForCourier()) throw new IllegalStateException("This order is not waiting for a courier.");
@@ -213,26 +228,31 @@ public class Order
         this.courierId = courierId;
     }
 
+    /** Returns true if the order is ACCEPTED or READY and has no courier. */
     public boolean isWaitingForCourier()
     {
         return (status == OrderStatus.ACCEPTED || status == OrderStatus.READY) && courierId == null;
     }
 
+    /** Returns when the order was accepted. */
     public LocalDateTime getAcceptedAt()
     {
         return acceptedAt;
     }
 
+    /** Returns the preparation time in minutes. */
     public int getPreparationMinutes()
     {
         return preparationMinutes;
     }
 
+    /** Returns the assigned courier ID, or null. */
     public String getCourierId()
     {
         return courierId;
     }
 
+    /** Returns a copy of this order. */
     public Order copy()
     {
         Order copy = new Order(orderNumber, customer, restaurant, deliveryAddress, lines, paymentMethod, deliveryFee);
@@ -246,11 +266,13 @@ public class Order
         return copy;
     }
 
+    /** Returns how many times the order was saved. */
     public long getVersion()
     {
         return version;
     }
 
+    /** Sets the order number given by the repository and increases the version. */
     public void recordSave(int number)
     {
         if (number < 1 || (orderNumber != UNNUMBERED && orderNumber != number))
@@ -261,61 +283,73 @@ public class Order
         version++;
     }
 
+    /** Returns when the order was placed. */
     public LocalDateTime getPlacedAt()
     {
         return placedAt;
     }
 
+    /** Returns the order number. */
     public long getOrderNumber()
     {
         return orderNumber;
     }
 
+    /** Returns the order status. */
     public OrderStatus getStatus()
     {
         return status;
     }
 
+    /** Returns the rejection reason, or null. */
     public String getRejectionReason()
     {
         return rejectionReason;
     }
 
+    /** Returns the payment method. */
     public PaymentMethod getPaymentMethod()
     {
         return paymentMethod;
     }
 
+    /** Returns the customer of the order. */
     public Customer getCustomer()
     {
         return customer;
     }
 
+    /** Returns the restaurant of the order. */
     public Restaurant getRestaurant()
     {
         return restaurant;
     }
 
+    /** Returns the delivery address. */
     public Address getDeliveryAddress()
     {
         return deliveryAddress;
     }
 
+    /** Returns the order lines. */
     public ArrayList<OrderLine> getLines()
     {
         return new ArrayList<>(lines);
     }
 
+    /** Returns the delivery fee. */
     public double getDeliveryFee()
     {
         return deliveryFee;
     }
 
+    /** Returns the sum of the line totals. */
     public double getSubtotal()
     {
         return subtotal;
     }
 
+    /** Returns subtotal plus delivery fee. */
     public double getTotal()
     {
         return total;
