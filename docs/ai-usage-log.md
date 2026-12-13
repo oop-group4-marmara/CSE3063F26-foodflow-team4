@@ -23,3 +23,4 @@ Undisclosed use is treated as an academic-integrity violation (see the syllabus)
 | 12.12.2026  | Çağatay Kağan | Claude | Used Claude to resolve conflicts.                                                                                                                    | Reviewed and accepted.
 | 12.12.2026  | Travacı       | Gemini | Got help writing Cart, OrderStateMachine, Order and Restaurant Tests.                                                                                | Reviewed and accepted.
 | 13.12.2026  | Ahmad         | Claude | Used Claude to add Javadoc comments, align GRASP notes, and assemble the RAD.                                                                        | Reviewed and accepted.
+| 12.12.2026  | Travacı       | Gemini | Got help refactoring contracts.md and I2-report.md| Reviewed, edited and accepted.
