@@ -13,29 +13,48 @@ FoodFlow is a console-based food ordering application built as the CSE3063 (Obje
 
 Run all commands from the repository root.
 
-| Task                        | Command                       |
-|-----------------------------|-------------------------------|
-| Compile                     | `mvn compile`                 |
-| Run the console application | `mvn -q compile exec:java`    |
-| Run the unit tests (JUnit)  | `mvn test`                    |
-| Build the JAR (runs tests)  | `mvn package`                 |
-| Clean build outputs         | `mvn clean`                   |
+| Task                                 | Command                                                       |
+|--------------------------------------|---------------------------------------------------------------|
+| Compile                              | `mvn compile`                                                 |
+| Run the console application          | `mvn -q compile exec:java`                                    |
+| Run with a start time                | `mvn -q compile exec:java -Dexec.args="--time=2026-11-20T21:30"` |
+| Run the unit tests (JUnit)           | `mvn test`                                                    |
+| Build the JAR (runs tests)           | `mvn package`                                                 |
+| Clean build outputs                  | `mvn clean`                                                   |
 
 `mvn package` writes `target/foodflow-1.0-SNAPSHOT.jar`. The same `mvn -B package` command runs on every push and pull request to `main` through GitHub Actions.
 
+Maven downloads the SQLite JDBC driver (`org.xerial:sqlite-jdbc`) with the other dependencies, so SQLite does not need to be installed. `mvn test` creates its databases in temporary folders and does not touch `data/state/`.
+
+`--time=YYYY-MM-DDTHH:MM` starts the application clock at that moment, after which it runs normally. Without it the system clock is used. Opening hours and order times follow this clock.
+
 ## Current console flow
 
-Register or continue by e-mail, then browse restaurants and filter by cuisine or district. Filters accept case-insensitive partial text; blank fields apply no restriction. Open a restaurant's menu to add items to the cart, change quantities or remove items under "View cart", place the order (cash on delivery) and list it under "My orders". See [docs/sample-run.txt](docs/sample-run.txt) for a full session.
+The welcome menu chooses the role:
 
-Customers remain in memory until exit. Restaurant data is loaded from `data/restaurants.json`.
+- **Customer:** register or continue by e-mail, browse and filter restaurants, add items to the cart, place the order (cash on delivery), and list or cancel orders under "My orders".
+- **Restaurant owner:** log in with the restaurant ID and PIN, change prices and availability, add menu items, accept or reject orders and mark them ready.
+- **Courier:** log in with the courier ID and PIN, go online or offline, pick up and deliver the assigned order.
+
+See [docs/sample-run.txt](docs/sample-run.txt) for a full demo session, including a restart.
+
+## Data and saved state
+
+Reference data is read from `data/restaurants.json`, `data/districts.json` and `data/couriers.json`. Customers, orders, menu changes and courier states are saved to the SQLite database `data/state/foodflow.db`, created from `docs/schema.sql` on the first run. They are restored when the application starts again. If the database is damaged or a reference file is missing, FoodFlow prints an error and does not start.
+
+To start again from the reference data, delete `data/state/`. Every operation and refusal is written to `logs/foodflow.log`. Both folders are ignored by git.
 
 ## Project structure
 
 ```
 .
 ├── data/
-│   └── restaurants.json          # Restaurant and menu data
-├── docs/                         # Vision, use cases, glossary, iteration plans, UML diagrams
+│   ├── restaurants.json          # Restaurant, menu, opening hours and owner PIN data
+│   ├── districts.json            # Districts and distances
+│   ├── couriers.json             # Couriers and PINs
+│   └── state/foodflow.db         # Saved state (created on the first run, not in git)
+├── docs/                         # Vision, use cases, glossary, iteration plans, UML diagrams, schema.sql
+├── logs/foodflow.log             # Operation and refusal log (not in git)
 ├── src/main/java/edu/marmara/cse3063/foodflow/
 │   ├── App.java                  # Application entry point and object wiring
 │   ├── domain/                   # Models, business rules and repository interfaces
