@@ -3,7 +3,7 @@ title Place Order
 
 actor Customer as customer
 boundary ConsoleUI as console
-boundary "menu : OrderMenu" as ui
+boundary CustomerMenu as ui
 entity "customer : Customer" as cust
 entity "cart : Cart" as cart
 entity "restaurant : Restaurant" as restaurant
@@ -19,7 +19,7 @@ database "SQLite" as db
 
 note over customer, cust
     Precondition: The customer is registered and signed in (UC1).
-    OrderMenu receives the signed-in customer.
+    CustomerMenu holds the signed-in customer, loaded with Customer.findByEmail(email).
 end note
 customer -> console: Open customer menu
 console -> ui: Open customer menu
@@ -41,8 +41,6 @@ else Cart has items
     restaurantRepo -> db: Read menu items of the restaurant
     db --> restaurantRepo: Menu item rows
     restaurantRepo --> cust: Optional<Restaurant>
-    cust -> cart: refreshFrom(current: Restaurant): void
-    note right of cart: GRASP Information Expert — match cart lines by item ID.
     cust -> districtRepo: findByName(restaurant.district)
     districtRepo --> cust: Optional<District>
 

@@ -1,6 +1,6 @@
 # Use-case model
 
-Diagram: `../diagrams/use-cases.puml`.
+Diagram: `diagrams/use-cases.puml`.
 
 Operation contracts: `contracts.md`.
 

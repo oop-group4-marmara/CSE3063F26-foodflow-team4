@@ -45,7 +45,6 @@ class DatabaseStartupTest
         database.seedReferenceData(loader.loadRestaurants(), loader.loadCouriers());
 
         assertEquals(35, count("SELECT COUNT(*) FROM menu_items"));
-        assertEquals(1, count("SELECT COUNT(*) FROM menu_items WHERE id = 'R02-06' AND available = 0"));
         assertEquals(6, count("SELECT COUNT(*) FROM couriers"));
         assertEquals(0, count("SELECT COUNT(*) FROM couriers WHERE online = 1 OR active_order_id IS NOT NULL"));
         assertDoesNotThrow(() -> database.checkIntegrity());

@@ -25,15 +25,13 @@ else Reference data loaded
 
     alt First run: no state database yet
         group Create the schema and seed initial data in one transaction
-            app -> dbm: initializeWithReferenceData(restaurants: Map, couriers: List): void
-            dbm -> dbm: initializeSchema(): void
+            app -> dbm: initializeSchema()
             dbm -> db: Run schema.sql (PRAGMA foreign_keys = ON)
             db --> dbm: Tables created
-            dbm -> dbm: seedReferenceData(restaurants, couriers)
+            app -> dbm: seedReferenceData(restaurants, couriers)
             dbm -> db: INSERT initial menu_items and couriers
             db --> dbm: Rows inserted
             dbm -> db: COMMIT
-            dbm -> dbm: Check and publish temporary database
         end
     else Later run: state database exists
         app -> dbm: checkIntegrity()

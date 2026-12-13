@@ -5,9 +5,8 @@ skinparam linetype ortho
 
 package "edu.marmara.cse3063.foodflow" {
 
-  [App]
   package "ui" {
-
+    [App]
     [ConsoleUI]
     [CustomerMenu]
     [OwnerMenu]
@@ -16,6 +15,7 @@ package "edu.marmara.cse3063.foodflow" {
 
   package "domain" {
     package "models" {
+      [Seeder]
       [Customer]
       [Cart]
       [CartLine]
@@ -52,11 +52,8 @@ package "edu.marmara.cse3063.foodflow" {
 }
 
 ' Dependencies: ui -> domain <- dal (DIP)
-App ..> ui : starts console
-App ..> dal : creates repositories
-App ..> models : binds repositories
-ui ..> models : invokes domain methods
-models ..> repositories : loads and saves aggregates
+ui ..> models : invokes domain methods & Seeder
+models ..> repositories : loads, seeds & saves aggregates
 dal ..|> repositories : implements (DIP)
 dal ..> models : hydrates & persists
 @enduml

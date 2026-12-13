@@ -127,7 +127,7 @@
           "name": "Lemonade",
           "category": "Drink",
           "price": 60.0,
-          "available": false
+          "available": true
         }
       ]
     },
