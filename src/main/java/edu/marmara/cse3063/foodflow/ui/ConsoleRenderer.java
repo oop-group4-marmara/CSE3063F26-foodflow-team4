@@ -111,13 +111,22 @@ final class ConsoleRenderer
         {
             output.println("This restaurant has no menu items.");
         }
+        int nameWidth = 24;
+        for (List<MenuItem> items : categories.values())
+        {
+            for (MenuItem item : items)
+            {
+                nameWidth = Math.max(nameWidth, (item.getName() + availability(item)).length());
+            }
+        }
+        String format = "  %-8s %-" + nameWidth + "s %8.2f TL";
         for (Map.Entry<String, List<MenuItem>> category : categories.entrySet())
         {
             output.println();
             output.println(category.getKey());
             for (MenuItem item : category.getValue())
             {
-                output.println(String.format(Locale.ROOT, "  %-8s %-24s %8.2f TL",
+                output.println(String.format(Locale.ROOT, format,
                         item.getId(), item.getName() + availability(item), item.getPrice()));
             }
         }

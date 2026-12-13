@@ -1,41 +1,54 @@
-FoodFlow - sample console session (Iteration 1)
+FoodFlow - sample console session (Iteration 2)
 ================================================
 
-Recorded on 2026-11-06 from a real run of the application on a terminal
-(UTF-8), started with:
+Recorded on 2026-12-13 from a real run of the application on a terminal
+(UTF-8), starting with no saved state (data/state/ removed). Run 1 was
+started with:
 
-    mvn -q compile exec:java
+    mvn -q compile exec:java -Dexec.args="--time=2026-11-20T22:45"
 
-Restaurant and menu data come from data/restaurants.json. Everything after
-"Your choice:", "Name:", "Quantity:" and the other prompts was typed by the
-user; the rest is the program's output, unedited.
+2026-11-20 is a Friday: Kebapçı Mehmet (R01) is open until 00:30 and
+Yeşil Tabak (R04) closed at 22:30. Restaurant, district and courier data
+come from data/; state is saved to data/state/foodflow.db. Everything after
+"Your choice:", the "owner R01 >" and "courier C01 >" prompts and the other
+prompts was typed by the user; the rest is the program's output, unedited.
 
 What the session shows
 ----------------------
-F1  Identify the customer   registration refused for a malformed e-mail,
-                            then registration; later "Change customer",
-                            an unknown e-mail refused, and continuing with
-                            an existing e-mail (case-insensitive)
-F2  Browse restaurants      the list of all 6 restaurants
-F3  Filter restaurants      by cuisine ("turk"), by district ("kadıköy"),
-                            a filter with no match ("sushi"), clear filters
-F4  View a menu             Kebapçı Mehmet (R01) and Pizza Roma (R02),
-                            grouped by category
-F5  Manage the cart         add items; quantity 21 refused (BR-1); a
-                            non-numeric quantity refused; adding Adana Kebap
-                            again increases its line (BR-3); an item from
-                            another restaurant refused (BR-2); change a
-                            quantity (25 refused, 3 accepted); remove a line
-F6  Place an order          refused while the cart is empty (BR-4); preview
-                            declined with "n" (cart unchanged); confirmed
-                            with "y"; receipt; the cart is empty afterwards
-F7  My orders               the order placed in this session
+Run 1
+  Owner R01 (PIN 1971)      changes the price of Adana Kebap (R01-02) from
+                            320.00 TL to 340.00 TL and marks Mercimek
+                            Çorbası (R01-04) unavailable
+  Couriers C06 and C01      both in Kadıköy, both go online
+  Customer                  registers with a Kadıköy address; adding an
+                            item from R04 is refused (closed); adding
+                            R01-04 is refused (unavailable); Adana Kebap
+                            is added at the new price; the order preview
+                            and receipt show a 29.00 TL delivery fee
+                            (15.00 + 7.00 x 2 km, same district)
+  Owner R01                 accepts order #1; C01 is assigned, as the tie
+                            with C06 goes to the lowest courier id; marks
+                            it READY
+  Courier C06               picking up order #1 is refused
+  Courier C01               picks up order #1
 
-Refused operations print one "Error: ..." line and the program continues
-(BR-9). All amounts are shown with two decimals and " TL" (BR-5, U-1).
-Turkish characters (ç, ğ, ı, İ, ö, ş, ü) appear in restaurant, district,
-item and customer names (U-4).
+SQLite after run 1          the order (status, fee, courier), the menu
+                            edits and the courier states as saved
 
+Run 2 (restart)
+  Customer                  continues with the same e-mail; My orders
+                            shows order #1, PICKED_UP, courier C01; the
+                            R01 menu still shows 340.00 TL and R01-04
+                            unavailable
+  Courier C06               still online, no active order
+  Courier C01               still online with order #1; delivers it
+
+Refused operations print one "Error: ..." or "Sorry: ..." line and the
+program continues. Every operation and refusal is also written to
+logs/foodflow.log, stamped with the --time clock.
+
+------------------------------------------------------------------------
+Run 1
 ------------------------------------------------------------------------
 
 ================================
@@ -43,21 +56,130 @@ item and customer names (U-4).
 ================================
 1. Register a new customer
 2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
 0. Exit
 
-Your choice: 1
+Your choice: 3
+Restaurant ID: R01
+PIN: 1971
 
-Register a new customer
-Enter 0 to go back.
-Name: Ayşe Yılmaz
-E-mail: ayse.yilmaz
-Error: E-mail is not in the correct format: ayse.yilmaz
+Kebapçı Mehmet (open)
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 3
+Item ID: R01-02
+Price (TL): 340
+Price of R01-02 is now 340.00 TL.
+
+Kebapçı Mehmet (open)
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 4
+Item ID: R01-04
+Available? (y/n): n
+R01-04 is now unavailable.
+
+Kebapçı Mehmet (open)
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 1
+Main
+  R01-01  Lahmacun  140.00 TL  (unavailable)
+  R01-02  Adana Kebap  340.00 TL
+  R01-03  İskender  360.00 TL
+Soup
+  R01-04  Mercimek Çorbası  90.00 TL  (unavailable)
+Drink
+  R01-05  Ayran  40.00 TL
+  R01-06  Şalgam  45.00 TL
+Dessert
+  R01-07  Künefe  180.00 TL
+
+Kebapçı Mehmet (open)
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 0
 
 ================================
             FOODFLOW
 ================================
 1. Register a new customer
 2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 4
+Courier ID: C06
+PIN: 6655
+
+Kaan Acar (offline, Kadıköy)
+1) Go online
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 1
+You are now online.
+
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 0
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 4
+Courier ID: C01
+PIN: 3217
+
+Ahmet Kaya (offline, Kadıköy)
+1) Go online
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 1
+You are now online.
+
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 0
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
 0. Exit
 
 Your choice: 1
@@ -67,7 +189,7 @@ Enter 0 to go back.
 Name: Ayşe Yılmaz
 E-mail: ayse@example.com
 District: Kadıköy
-Street: Moda Caddesi No: 12
+Street: Moda Caddesi 12
 
 ================================
             FOODFLOW
@@ -79,99 +201,69 @@ E-mail: ayse@example.com
 3. Place order
 4. View cart
 5. My orders
+6. Cancel order
 0. Exit
+
+Your choice: 1
+
+Restaurants
+Cuisine: All | District: All
+ID  | Name           | Cuisine  | District | Status | Delivery fee
+R01 | Kebapçı Mehmet | Turkish  | Kadıköy  | Open   | 29.00 TL
+R02 | Pizza Roma     | Italian  | Beşiktaş | Open   | 85.00 TL
+R03 | Burger Station | American | Şişli    | Open   | 155.00 TL
+R04 | Yeşil Tabak    | Vegan    | Kadıköy  | Closed | 29.00 TL
+R05 | Dönerci Usta   | Turkish  | Üsküdar  | Open   | 57.00 TL
+R06 | Tatlı Durağı   | Dessert  | Ataşehir | Open   | 106.00 TL
+
+1. Filter restaurants
+2. Clear filters
+3. View a menu
+0. Back
 
 Your choice: 3
+Enter 0 to cancel.
+Restaurant ID: R04
 
-Place order
-Error: The cart must contain at least one menu item.
+Menu - Yeşil Tabak
 
-================================
-            FOODFLOW
-Customer: Ayşe Yılmaz
-E-mail: ayse@example.com
-================================
-1. Browse restaurants
-2. Change customer
-3. Place order
-4. View cart
-5. My orders
-0. Exit
+Main
+  R04-01   Falafel Wrap               220.00 TL
+  R04-02   Buddha Bowl                260.00 TL
+
+Starter
+  R04-03   Mercimek Köftesi           150.00 TL
+  R04-04   Hummus (unavailable)       130.00 TL
+
+Drink
+  R04-05   Kombucha                    85.00 TL
+
+Dessert
+  R04-06   Raw Brownie                140.00 TL
+
+1. Add an item to the cart
+0. Back
 
 Your choice: 1
+Enter 0 to cancel.
+Item ID: R04-01
+Quantity: 1
+Error: Restaurant is closed.
+
+1. Add an item to the cart
+0. Back
+
+Your choice: 0
 
 Restaurants
 Cuisine: All | District: All
-ID  | Name           | Cuisine  | District | Delivery fee
-R01 | Kebapçı Mehmet | Turkish  | Kadıköy  |     25.00 TL
-R02 | Pizza Roma     | Italian  | Beşiktaş |     40.00 TL
-R03 | Burger Station | American | Şişli    |     35.00 TL
-R04 | Yeşil Tabak    | Vegan    | Kadıköy  |     30.00 TL
-R05 | Dönerci Usta   | Turkish  | Üsküdar  |     20.00 TL
-R06 | Tatlı Durağı   | Dessert  | Ataşehir |     30.00 TL
-
-1. Filter restaurants
-2. Clear filters
-3. View a menu
-0. Back
-
-Your choice: 1
-Leave a field blank for all values. Enter 0 to cancel.
-Cuisine: turk
-District: 
-
-Restaurants
-Cuisine: turk | District: All
-ID  | Name           | Cuisine | District | Delivery fee
-R01 | Kebapçı Mehmet | Turkish | Kadıköy  |     25.00 TL
-R05 | Dönerci Usta   | Turkish | Üsküdar  |     20.00 TL
-
-1. Filter restaurants
-2. Clear filters
-3. View a menu
-0. Back
-
-Your choice: 1
-Leave a field blank for all values. Enter 0 to cancel.
-Cuisine: 
-District: kadıköy
-
-Restaurants
-Cuisine: All | District: kadıköy
-ID  | Name           | Cuisine | District | Delivery fee
-R01 | Kebapçı Mehmet | Turkish | Kadıköy  |     25.00 TL
-R04 | Yeşil Tabak    | Vegan   | Kadıköy  |     30.00 TL
-
-1. Filter restaurants
-2. Clear filters
-3. View a menu
-0. Back
-
-Your choice: 1
-Leave a field blank for all values. Enter 0 to cancel.
-Cuisine: sushi
-District: 
-
-Restaurants
-Cuisine: sushi | District: All
-No restaurants match the selected filters.
-
-1. Filter restaurants
-2. Clear filters
-3. View a menu
-0. Back
-
-Your choice: 2
-
-Restaurants
-Cuisine: All | District: All
-ID  | Name           | Cuisine  | District | Delivery fee
-R01 | Kebapçı Mehmet | Turkish  | Kadıköy  |     25.00 TL
-R02 | Pizza Roma     | Italian  | Beşiktaş |     40.00 TL
-R03 | Burger Station | American | Şişli    |     35.00 TL
-R04 | Yeşil Tabak    | Vegan    | Kadıköy  |     30.00 TL
-R05 | Dönerci Usta   | Turkish  | Üsküdar  |     20.00 TL
-R06 | Tatlı Durağı   | Dessert  | Ataşehir |     30.00 TL
+ID  | Name           | Cuisine  | District | Status | Delivery fee
+R01 | Kebapçı Mehmet | Turkish  | Kadıköy  | Open   | 29.00 TL
+R02 | Pizza Roma     | Italian  | Beşiktaş | Open   | 85.00 TL
+R03 | Burger Station | American | Şişli    | Open   | 155.00 TL
+R04 | Yeşil Tabak    | Vegan    | Kadıköy  | Closed | 29.00 TL
+R05 | Dönerci Usta   | Turkish  | Üsküdar  | Open   | 57.00 TL
+R06 | Tatlı Durağı   | Dessert  | Ataşehir | Open   | 106.00 TL
 
 1. Filter restaurants
 2. Clear filters
@@ -185,39 +277,28 @@ Restaurant ID: R01
 Menu - Kebapçı Mehmet
 
 Main
-  R01-01   Lahmacun                   140.00 TL
-  R01-02   Adana Kebap                320.00 TL
-  R01-03   İskender                   360.00 TL
+  R01-01   Lahmacun (unavailable)           140.00 TL
+  R01-02   Adana Kebap                      340.00 TL
+  R01-03   İskender                         360.00 TL
 
 Soup
-  R01-04   Mercimek Çorbası            90.00 TL
+  R01-04   Mercimek Çorbası (unavailable)    90.00 TL
 
 Drink
-  R01-05   Ayran                       40.00 TL
-  R01-06   Şalgam                      45.00 TL
+  R01-05   Ayran                             40.00 TL
+  R01-06   Şalgam                            45.00 TL
 
 Dessert
-  R01-07   Künefe                     180.00 TL
-
-Delivery fee: 25.00 TL
+  R01-07   Künefe                           180.00 TL
 
 1. Add an item to the cart
 0. Back
 
 Your choice: 1
 Enter 0 to cancel.
-Item ID: R01-02
-Quantity: 21
-Error: Quantity must be between 1 and 20.
-
-1. Add an item to the cart
-0. Back
-
-Your choice: 1
-Enter 0 to cancel.
-Item ID: R01-02
-Quantity: iki
-Error: Quantity must be a whole number between 1 and 20.
+Item ID: R01-04
+Quantity: 1
+Error: Menu item is unavailable.
 
 1. Add an item to the cart
 0. Back
@@ -228,56 +309,10 @@ Item ID: R01-02
 Quantity: 1
 Added to the cart.
 Restaurant: Kebapçı Mehmet
-  R01-02   1 x Adana Kebap @ 320.00 TL = 320.00 TL
-Subtotal: 320.00 TL
-Delivery fee: 25.00 TL
-Total: 345.00 TL
-
-1. Add an item to the cart
-0. Back
-
-Your choice: 1
-Enter 0 to cancel.
-Item ID: R01-05
-Quantity: 2
-Added to the cart.
-Restaurant: Kebapçı Mehmet
-  R01-02   1 x Adana Kebap @ 320.00 TL = 320.00 TL
-  R01-05   2 x Ayran @ 40.00 TL = 80.00 TL
-Subtotal: 400.00 TL
-Delivery fee: 25.00 TL
-Total: 425.00 TL
-
-1. Add an item to the cart
-0. Back
-
-Your choice: 1
-Enter 0 to cancel.
-Item ID: R01-02
-Quantity: 1
-Added to the cart.
-Restaurant: Kebapçı Mehmet
-  R01-02   2 x Adana Kebap @ 320.00 TL = 640.00 TL
-  R01-05   2 x Ayran @ 40.00 TL = 80.00 TL
-Subtotal: 720.00 TL
-Delivery fee: 25.00 TL
-Total: 745.00 TL
-
-1. Add an item to the cart
-0. Back
-
-Your choice: 1
-Enter 0 to cancel.
-Item ID: R01-07
-Quantity: 1
-Added to the cart.
-Restaurant: Kebapçı Mehmet
-  R01-02   2 x Adana Kebap @ 320.00 TL = 640.00 TL
-  R01-05   2 x Ayran @ 40.00 TL = 80.00 TL
-  R01-07   1 x Künefe @ 180.00 TL = 180.00 TL
-Subtotal: 900.00 TL
-Delivery fee: 25.00 TL
-Total: 925.00 TL
+  R01-02   1 x Adana Kebap @ 340.00 TL = 340.00 TL
+Subtotal: 340.00 TL
+Delivery fee: 29.00 TL
+Total: 369.00 TL
 
 1. Add an item to the cart
 0. Back
@@ -286,64 +321,13 @@ Your choice: 0
 
 Restaurants
 Cuisine: All | District: All
-ID  | Name           | Cuisine  | District | Delivery fee
-R01 | Kebapçı Mehmet | Turkish  | Kadıköy  |     25.00 TL
-R02 | Pizza Roma     | Italian  | Beşiktaş |     40.00 TL
-R03 | Burger Station | American | Şişli    |     35.00 TL
-R04 | Yeşil Tabak    | Vegan    | Kadıköy  |     30.00 TL
-R05 | Dönerci Usta   | Turkish  | Üsküdar  |     20.00 TL
-R06 | Tatlı Durağı   | Dessert  | Ataşehir |     30.00 TL
-
-1. Filter restaurants
-2. Clear filters
-3. View a menu
-0. Back
-
-Your choice: 3
-Enter 0 to cancel.
-Restaurant ID: R02
-
-Menu - Pizza Roma
-
-Pizza
-  R02-01   Margherita                 320.00 TL
-  R02-02   Quattro Formaggi           390.00 TL
-  R02-03   Pepperoni                  370.00 TL
-
-Salad
-  R02-04   Caesar Salad               210.00 TL
-
-Dessert
-  R02-05   Tiramisu                   190.00 TL
-
-Drink
-  R02-06   Lemonade                    60.00 TL
-
-Delivery fee: 40.00 TL
-
-1. Add an item to the cart
-0. Back
-
-Your choice: 1
-Enter 0 to cancel.
-Item ID: R02-01
-Quantity: 1
-Error: Adding an item from another restaurant is refused. Please empty the cart to continue.
-
-1. Add an item to the cart
-0. Back
-
-Your choice: 0
-
-Restaurants
-Cuisine: All | District: All
-ID  | Name           | Cuisine  | District | Delivery fee
-R01 | Kebapçı Mehmet | Turkish  | Kadıköy  |     25.00 TL
-R02 | Pizza Roma     | Italian  | Beşiktaş |     40.00 TL
-R03 | Burger Station | American | Şişli    |     35.00 TL
-R04 | Yeşil Tabak    | Vegan    | Kadıköy  |     30.00 TL
-R05 | Dönerci Usta   | Turkish  | Üsküdar  |     20.00 TL
-R06 | Tatlı Durağı   | Dessert  | Ataşehir |     30.00 TL
+ID  | Name           | Cuisine  | District | Status | Delivery fee
+R01 | Kebapçı Mehmet | Turkish  | Kadıköy  | Open   | 29.00 TL
+R02 | Pizza Roma     | Italian  | Beşiktaş | Open   | 85.00 TL
+R03 | Burger Station | American | Şişli    | Open   | 155.00 TL
+R04 | Yeşil Tabak    | Vegan    | Kadıköy  | Closed | 29.00 TL
+R05 | Dönerci Usta   | Turkish  | Üsküdar  | Open   | 57.00 TL
+R06 | Tatlı Durağı   | Dessert  | Ataşehir | Open   | 106.00 TL
 
 1. Filter restaurants
 2. Clear filters
@@ -362,133 +346,18 @@ E-mail: ayse@example.com
 3. Place order
 4. View cart
 5. My orders
-0. Exit
-
-Your choice: 4
-
-Cart
-Restaurant: Kebapçı Mehmet
-  R01-02   2 x Adana Kebap @ 320.00 TL = 640.00 TL
-  R01-05   2 x Ayran @ 40.00 TL = 80.00 TL
-  R01-07   1 x Künefe @ 180.00 TL = 180.00 TL
-Subtotal: 900.00 TL
-Delivery fee: 25.00 TL
-Total: 925.00 TL
-
-1. Change a quantity
-2. Remove an item
-3. Empty the cart
-0. Back
-
-Your choice: 1
-Enter 0 to cancel.
-Item ID: R01-05
-New quantity: 25
-Error: Quantity can't be higher than 20!
-
-Cart
-Restaurant: Kebapçı Mehmet
-  R01-02   2 x Adana Kebap @ 320.00 TL = 640.00 TL
-  R01-05   2 x Ayran @ 40.00 TL = 80.00 TL
-  R01-07   1 x Künefe @ 180.00 TL = 180.00 TL
-Subtotal: 900.00 TL
-Delivery fee: 25.00 TL
-Total: 925.00 TL
-
-1. Change a quantity
-2. Remove an item
-3. Empty the cart
-0. Back
-
-Your choice: 1
-Enter 0 to cancel.
-Item ID: R01-05
-New quantity: 3
-The quantity was changed.
-
-Cart
-Restaurant: Kebapçı Mehmet
-  R01-02   2 x Adana Kebap @ 320.00 TL = 640.00 TL
-  R01-05   3 x Ayran @ 40.00 TL = 120.00 TL
-  R01-07   1 x Künefe @ 180.00 TL = 180.00 TL
-Subtotal: 940.00 TL
-Delivery fee: 25.00 TL
-Total: 965.00 TL
-
-1. Change a quantity
-2. Remove an item
-3. Empty the cart
-0. Back
-
-Your choice: 2
-Enter 0 to cancel.
-Item ID: R01-07
-The item was removed from the cart.
-
-Cart
-Restaurant: Kebapçı Mehmet
-  R01-02   2 x Adana Kebap @ 320.00 TL = 640.00 TL
-  R01-05   3 x Ayran @ 40.00 TL = 120.00 TL
-Subtotal: 760.00 TL
-Delivery fee: 25.00 TL
-Total: 785.00 TL
-
-1. Change a quantity
-2. Remove an item
-3. Empty the cart
-0. Back
-
-Your choice: 0
-
-================================
-            FOODFLOW
-Customer: Ayşe Yılmaz
-E-mail: ayse@example.com
-================================
-1. Browse restaurants
-2. Change customer
-3. Place order
-4. View cart
-5. My orders
+6. Cancel order
 0. Exit
 
 Your choice: 3
 
 Place order
 Restaurant: Kebapçı Mehmet
-  2 x Adana Kebap @ 320.00 TL = 640.00 TL
-  3 x Ayran @ 40.00 TL = 120.00 TL
-Subtotal: 760.00 TL
-Delivery fee: 25.00 TL
-Total: 785.00 TL
-Delivery address: Moda Caddesi No: 12, Kadıköy
-Payment method: Cash on delivery
-
-Confirm the order? (y/n): n
-The order was not placed. Your cart is unchanged.
-
-================================
-            FOODFLOW
-Customer: Ayşe Yılmaz
-E-mail: ayse@example.com
-================================
-1. Browse restaurants
-2. Change customer
-3. Place order
-4. View cart
-5. My orders
-0. Exit
-
-Your choice: 3
-
-Place order
-Restaurant: Kebapçı Mehmet
-  2 x Adana Kebap @ 320.00 TL = 640.00 TL
-  3 x Ayran @ 40.00 TL = 120.00 TL
-Subtotal: 760.00 TL
-Delivery fee: 25.00 TL
-Total: 785.00 TL
-Delivery address: Moda Caddesi No: 12, Kadıköy
+  1 x Adana Kebap @ 340.00 TL = 340.00 TL
+Subtotal: 340.00 TL
+Delivery fee: 29.00 TL
+Total: 369.00 TL
+Delivery address: Moda Caddesi 12, Kadıköy
 Payment method: Cash on delivery
 
 Confirm the order? (y/n): y
@@ -499,12 +368,11 @@ Confirm the order? (y/n): y
 Order number: 1
 Status: PLACED
 Restaurant: Kebapçı Mehmet
-  2 x Adana Kebap @ 320.00 TL = 640.00 TL
-  3 x Ayran @ 40.00 TL = 120.00 TL
-Subtotal: 760.00 TL
-Delivery fee: 25.00 TL
-Total: 785.00 TL
-Delivery address: Moda Caddesi No: 12, Kadıköy
+  1 x Adana Kebap @ 340.00 TL = 340.00 TL
+Subtotal: 340.00 TL
+Delivery fee: 29.00 TL
+Total: 369.00 TL
+Delivery address: Moda Caddesi 12, Kadıköy
 Payment method: Cash on delivery
 ================================
 
@@ -518,16 +386,214 @@ E-mail: ayse@example.com
 3. Place order
 4. View cart
 5. My orders
+6. Cancel order
+0. Exit
+
+Your choice: 2
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 3
+Restaurant ID: R01
+PIN: 1971
+
+Kebapçı Mehmet (open)
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 5
+#1  PLACED  369.00 TL
+    1 x Adana Kebap
+
+Kebapçı Mehmet (open)
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 6
+Order number: 1
+Preparation time in minutes: 15
+Order #1 accepted (ready in 15 min). Courier C01 Ahmet Kaya assigned.
+
+Kebapçı Mehmet (open)
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 8
+Order number: 1
+Order #1 is READY.
+
+Kebapçı Mehmet (open)
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 0
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 4
+Courier ID: C06
+PIN: 6655
+
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 2
+Order number: 1
+Sorry: No active order to pick up.
+
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 0
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 4
+Courier ID: C01
+PIN: 3217
+
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 2
+Order number: 1
+Order #1 picked up.
+
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 4
+#1  PICKED_UP  Kebapçı Mehmet (Kadıköy)  ->  Moda Caddesi 12, Kadıköy
+
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 0
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 0
+
+Goodbye.
+
+------------------------------------------------------------------------
+SQLite after run 1
+------------------------------------------------------------------------
+
+    sqlite3 -header -column data/state/foodflow.db \
+        "SELECT order_number, customer_email, restaurant_id, courier_id, status, delivery_fee, preperation_minutes, placed_at, accepted_at FROM orders;" \
+        "SELECT id, price, available FROM menu_items WHERE id IN ('R01-02','R01-04');" \
+        "SELECT id, name, district, online, active_order_id FROM couriers ORDER BY id;"
+
+order_number   customer_email   restaurant_id  courier_id   status    delivery_fee  preperation_minutes          placed_at                  accepted_at
+------------  ----------------  -------------  ----------  ---------  ------------  -------------------  --------------------------  --------------------------
+           1  ayse@example.com  R01            C01         PICKED_UP          29.0                   15  2026-11-20T22:45:34.941074  2026-11-20T22:45:39.799162
+  id    price  available
+------  -----  ---------
+R01-02  340.0          1
+R01-04   90.0          0
+id       name      district  online  active_order_id
+---  ------------  --------  ------  ---------------
+C01  Ahmet Kaya    Kadıköy        1                1
+C02  Oğuz Doğan    Ataşehir       0
+C03  Tolga Yıldız  Ataşehir       0
+C04  Tolga Şimşek  Beşiktaş       0
+C05  Mesut Aydın   Şişli          0
+C06  Kaan Acar     Kadıköy        1
+
+------------------------------------------------------------------------
+Run 2 (restart), started with:
+
+    mvn -q compile exec:java -Dexec.args="--time=2026-11-20T23:10"
+------------------------------------------------------------------------
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 2
+
+Continue with an existing e-mail
+Enter 0 to go back.
+E-mail: ayse@example.com
+
+================================
+            FOODFLOW
+Customer: Ayşe Yılmaz
+E-mail: ayse@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
 0. Exit
 
 Your choice: 5
 
 My orders
 
-Order #1 - Kebapçı Mehmet - PLACED
-  2 x Adana Kebap @ 320.00 TL = 640.00 TL
-  3 x Ayran @ 40.00 TL = 120.00 TL
-Total: 785.00 TL
+Order #1 - Kebapçı Mehmet - PICKED_UP
+Courier: C01
+  1 x Adana Kebap @ 340.00 TL = 340.00 TL
+Total: 369.00 TL
 
 ================================
             FOODFLOW
@@ -539,64 +605,161 @@ E-mail: ayse@example.com
 3. Place order
 4. View cart
 5. My orders
+6. Cancel order
+0. Exit
+
+Your choice: 1
+
+Restaurants
+Cuisine: All | District: All
+ID  | Name           | Cuisine  | District | Status | Delivery fee
+R01 | Kebapçı Mehmet | Turkish  | Kadıköy  | Open   | 29.00 TL
+R02 | Pizza Roma     | Italian  | Beşiktaş | Open   | 85.00 TL
+R03 | Burger Station | American | Şişli    | Open   | 155.00 TL
+R04 | Yeşil Tabak    | Vegan    | Kadıköy  | Closed | 29.00 TL
+R05 | Dönerci Usta   | Turkish  | Üsküdar  | Open   | 57.00 TL
+R06 | Tatlı Durağı   | Dessert  | Ataşehir | Open   | 106.00 TL
+
+1. Filter restaurants
+2. Clear filters
+3. View a menu
+0. Back
+
+Your choice: 3
+Enter 0 to cancel.
+Restaurant ID: R01
+
+Menu - Kebapçı Mehmet
+
+Main
+  R01-01   Lahmacun (unavailable)           140.00 TL
+  R01-02   Adana Kebap                      340.00 TL
+  R01-03   İskender                         360.00 TL
+
+Soup
+  R01-04   Mercimek Çorbası (unavailable)    90.00 TL
+
+Drink
+  R01-05   Ayran                             40.00 TL
+  R01-06   Şalgam                            45.00 TL
+
+Dessert
+  R01-07   Künefe                           180.00 TL
+
+1. Add an item to the cart
+0. Back
+
+Your choice: 0
+
+Restaurants
+Cuisine: All | District: All
+ID  | Name           | Cuisine  | District | Status | Delivery fee
+R01 | Kebapçı Mehmet | Turkish  | Kadıköy  | Open   | 29.00 TL
+R02 | Pizza Roma     | Italian  | Beşiktaş | Open   | 85.00 TL
+R03 | Burger Station | American | Şişli    | Open   | 155.00 TL
+R04 | Yeşil Tabak    | Vegan    | Kadıköy  | Closed | 29.00 TL
+R05 | Dönerci Usta   | Turkish  | Üsküdar  | Open   | 57.00 TL
+R06 | Tatlı Durağı   | Dessert  | Ataşehir | Open   | 106.00 TL
+
+1. Filter restaurants
+2. Clear filters
+3. View a menu
+0. Back
+
+Your choice: 0
+
+================================
+            FOODFLOW
+Customer: Ayşe Yılmaz
+E-mail: ayse@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
+
+Your choice: 2
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
 0. Exit
 
 Your choice: 4
+Courier ID: C06
+PIN: 6655
 
-Cart
-Your cart is empty.
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 4
+No active order.
 
-================================
-            FOODFLOW
-Customer: Ayşe Yılmaz
-E-mail: ayse@example.com
-================================
-1. Browse restaurants
-2. Change customer
-3. Place order
-4. View cart
-5. My orders
-0. Exit
-
-Your choice: 2
-
-================================
-            FOODFLOW
-================================
-1. Register a new customer
-2. Continue with an existing e-mail
-0. Exit
-
-Your choice: 2
-
-Continue with an existing e-mail
-Enter 0 to go back.
-E-mail: nobody@example.com
-Error: Customer with e-mail 'nobody@example.com' not found.
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 0
 
 ================================
             FOODFLOW
 ================================
 1. Register a new customer
 2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
 0. Exit
 
-Your choice: 2
+Your choice: 4
+Courier ID: C01
+PIN: 3217
 
-Continue with an existing e-mail
-Enter 0 to go back.
-E-mail: AYSE@example.com
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 4
+#1  PICKED_UP  Kebapçı Mehmet (Kadıköy)  ->  Moda Caddesi 12, Kadıköy
+
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 3
+Order number: 1
+Order #1 delivered.
+
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 0
 
 ================================
             FOODFLOW
-Customer: Ayşe Yılmaz
-E-mail: ayse@example.com
 ================================
-1. Browse restaurants
-2. Change customer
-3. Place order
-4. View cart
-5. My orders
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
 0. Exit
 
 Your choice: 0
