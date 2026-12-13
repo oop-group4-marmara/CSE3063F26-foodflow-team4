@@ -21,3 +21,4 @@ Undisclosed use is treated as an academic-integrity violation (see the syllabus)
 | 8.12.2026   | Ali Eren      | Claude | Used Claude to add notes and write the class relations for the domain layer diagram ,changed some of the multiplicities of the relations.            | Accepted| 
 | 08.12.2026 | Travacı | Gemini | Got help writing dcd-ui.puml, design-rationale.md, package-arch.puml. | Refactored and accepted. |
 | 12.12.2026 | Çağatay Kağan | Claude | Used Claude to resolve conflicts. | Reviewed and accepted |
+| 13.12.2026 | Ahmad Azizi | Claude | Used Claude to add Javadoc comments, align GRASP notes, and assemble the RAD. | Reviewed and accepted |

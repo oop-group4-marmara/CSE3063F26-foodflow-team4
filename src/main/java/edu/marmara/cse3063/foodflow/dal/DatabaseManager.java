@@ -18,6 +18,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+/**
+ * Opens SQLite connections, creates the schema and seeds the first data.
+ *
+ * <p>GRASP Pure Fabrication: it is not a domain concept, it only handles the database.
+ */
 public class DatabaseManager implements AutoCloseable
 {
     private static final Path DEFAULT_DATABASE = Path.of("data", "state", "foodflow.db");
@@ -28,11 +33,13 @@ public class DatabaseManager implements AutoCloseable
     private final Path databasePath;
     private final Path schemaPath;
 
+    /** Creates a manager for data/state/foodflow.db with docs/schema.sql. */
     public DatabaseManager()
     {
         this(DEFAULT_DATABASE, DEFAULT_SCHEMA);
     }
 
+    /** Creates a manager for the given database and schema files. */
     public DatabaseManager(Path databasePath, Path schemaPath)
     {
         if (databasePath == null || schemaPath == null)
@@ -51,6 +58,7 @@ public class DatabaseManager implements AutoCloseable
         return Files.exists(databasePath);
     }
 
+    /** Opens a new connection with foreign keys turned on. */
     public Connection openConnection() throws SQLException
     {
         Path folder = databasePath.toAbsolutePath().getParent();
@@ -172,6 +180,7 @@ public class DatabaseManager implements AutoCloseable
         }
     }
 
+    /** Saves the initial menu items and couriers in one transaction on the first run. */
     public void seedReferenceData(Map<String, Restaurant> restaurants, List<Courier> couriers)
     {
         if (restaurants == null || couriers == null)

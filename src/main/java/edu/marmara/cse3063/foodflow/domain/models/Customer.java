@@ -13,6 +13,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+/**
+ * A registered customer with an address, a cart and orders.
+ *
+ * <p>GRASP Creator: creates Order in placeOrder(), because it has the
+ * initializing data (cart, address).
+ */
 public class Customer
 {
     private static ICustomerRepository customerRepository;
@@ -33,6 +39,7 @@ public class Customer
     private Address address;
     private final Cart cart = new Cart();
 
+    /** Creates a customer with a valid name and address. */
     public Customer(String name, String email, Address address)
     {
         setName(name);
@@ -48,6 +55,7 @@ public class Customer
         }
     }
 
+    /** Connects the repositories the customer needs. */
     public static void setRepositories(ICustomerRepository customers, IRestaurantRepository restaurants,
                                        IOrderRepository orders, IDistrictRepository districts)
     {
@@ -61,6 +69,7 @@ public class Customer
         districtRepository = districts;
     }
 
+    /** Finds a customer by e-mail (case is ignored). */
     public static Optional<Customer> findByEmail(String email)
     {
         if (email == null || email.isBlank())
@@ -70,12 +79,14 @@ public class Customer
         return customerRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT));
     }
 
+    /** Returns the customer with this e-mail, or throws if not found. */
     public static Customer loginExisting(String email)
     {
         return findByEmail(email).orElseThrow(() -> new IllegalArgumentException(
                 "Customer with e-mail '" + email.trim().toLowerCase(Locale.ROOT) + "' not found."));
     }
 
+    /** Checks that the e-mail is valid and not registered yet. */
     public static void validateRegistrationEmail(String email)
     {
         if (email == null || !EMAIL_PATTERN.matcher(email.trim()).matches())
@@ -90,6 +101,7 @@ public class Customer
         }
     }
 
+    /** Registers and saves a new customer (F1). */
     public static Customer register(String name, String email, String district, String street)
     {
         String validName = validateName(name);
@@ -121,11 +133,13 @@ public class Customer
         return normalized;
     }
 
+    /** Returns the customer name. */
     public String getName()
     {
         return name;
     }
 
+    /** Changes the customer name. */
     public final void setName(String name)
     {
         if (name == null)
@@ -135,16 +149,19 @@ public class Customer
         this.name = name;
     }
 
+    /** Returns the customer e-mail. */
     public String getEmail()
     {
         return email;
     }
 
+    /** Returns the delivery address. */
     public Address getAddress()
     {
         return address;
     }
 
+    /** Changes the delivery address. */
     public final void setAddress(Address address)
     {
         if (address == null)
@@ -154,11 +171,13 @@ public class Customer
         this.address = address;
     }
 
+    /** Returns the customer's cart. */
     public Cart getCart()
     {
         return cart;
     }
 
+    /** Adds an item from an open restaurant to the cart. */
     public void addItemToCart(String restaurantId, String itemId, int quantity, Clock clock) {
         if (clock == null) {
             throw new IllegalArgumentException("Clock cannot be null.");
@@ -185,6 +204,7 @@ public class Customer
         cart.addItem(restaurant, itemId, quantity);
     }
 
+    /** Places the cart as an order with cash on delivery and empties the cart. */
     public Order placeOrder(String paymentMethod, Clock clock) {
         if (clock == null) {
             throw new IllegalArgumentException("Clock cannot be null.");
@@ -214,6 +234,7 @@ public class Customer
         return order;
     }
 
+    /** Cancels one of the customer's PLACED orders (BR-13). */
     public void cancelOrder(int orderId)
     {
         Optional<Order> result = orderRepository.findById(orderId);
@@ -242,6 +263,7 @@ public class Customer
         return district.calculateDeliveryFeeTo(deliveryAddress.district());
     }
 
+    /** Returns the customer's orders in ascending order number. */
     public List<Order> getOrders()
     {
         return orderRepository.findByCustomerEmail(email);

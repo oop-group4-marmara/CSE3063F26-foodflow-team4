@@ -16,6 +16,8 @@ import java.util.Optional;
  *
  * <p>As a GRASP Pure Fabrication, this repository owns JDBC and row mapping
  * behind the domain's {@link ICustomerRepository} contract.
+ *
+ * <p>Liskov Substitution (LSP): a missing customer yields Optional.empty().
  */
 public class SqliteCustomerRepository implements ICustomerRepository
 {

@@ -2,32 +2,43 @@ package edu.marmara.cse3063.foodflow.domain.models;
 
 import java.util.ArrayList;
 
+/**
+ * The customer's in-memory cart. It holds items from one restaurant only.
+ *
+ * <p>GRASP Creator: contains and creates CartLine.
+ * GRASP Information Expert: knows its lines, so it computes the subtotal.
+ */
 public class Cart
 {
     private Restaurant restaurant;
     private final ArrayList<CartLine> lines = new ArrayList<>();
 
+    /** Returns the restaurant of the cart, or null if the cart is empty. */
     public Restaurant getRestaurant()
     {
         return restaurant;
     }
 
+    /** Returns a copy of the cart lines. */
     public ArrayList<CartLine> getLines()
     {
         return new ArrayList<>(lines);
     }
 
+    /** Returns true if the cart has no lines. */
     public boolean isEmpty()
     {
         return lines.isEmpty();
     }
 
+    /** Returns the cart lines, or throws if the cart is empty. */
     public ArrayList<CartLine> viewItems()
     {
         if (lines.isEmpty()) throw new IllegalStateException("The cart is empty.");
         return getLines();
     }
 
+    /** Adds an item or increases its quantity (max 20, one restaurant only). */
     public void addItem(Restaurant source, String itemId, int quantity)
     {
         if (source == null) throw new IllegalArgumentException("Restaurant doesn't exist!");
@@ -59,6 +70,7 @@ public class Cart
         restaurant = source;
     }
 
+    /** Sets the quantity of a line. Quantity 0 removes the line. */
     public void changeQuantity(String itemId, int quantity)
     {
         if (quantity > CartLine.MAX_QUANTITY) throw new IllegalArgumentException("Quantity can't be higher than 20!");
@@ -68,6 +80,7 @@ public class Cart
         else line.setQuantity(quantity);
     }
 
+    /** Decreases the quantity by one, or removes the line if it was 1. */
     public void removeItem(String itemId)
     {
         CartLine line = requireLine(itemId);
@@ -89,12 +102,14 @@ public class Cart
         if (lines.isEmpty()) restaurant = null;
     }
 
+    /** Removes all lines from the cart. */
     public void emptyCart()
     {
         lines.clear();
         restaurant = null;
     }
 
+    /** Returns the sum of all line totals. */
     public double getSubtotal()
     {
         double subtotal = 0.0;

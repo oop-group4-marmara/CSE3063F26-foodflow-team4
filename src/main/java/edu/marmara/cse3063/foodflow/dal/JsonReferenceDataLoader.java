@@ -30,6 +30,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+/**
+ * Reads restaurants, districts and couriers from the JSON files in the data folder.
+ *
+ * <p>Implements IReferenceDataLoader (DIP), so the domain does not depend on JSON.
+ */
 public class JsonReferenceDataLoader implements IReferenceDataLoader
 {
     public static final String RESTAURANTS_FILE_NAME = "restaurants.json";
@@ -39,11 +44,13 @@ public class JsonReferenceDataLoader implements IReferenceDataLoader
     private final Path dataDirectory;
     private final String restaurantsFileName;
 
+    /** Creates a loader that uses the default restaurants file. */
     public JsonReferenceDataLoader(Path dataDirectory)
     {
         this(dataDirectory, RESTAURANTS_FILE_NAME);
     }
 
+    /** Creates a loader that uses the given restaurants file name. */
     public JsonReferenceDataLoader(Path dataDirectory, String restaurantsFileName)
     {
         if (dataDirectory == null || restaurantsFileName == null || restaurantsFileName.isBlank())

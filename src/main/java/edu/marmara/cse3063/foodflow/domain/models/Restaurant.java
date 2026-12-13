@@ -107,7 +107,6 @@ public class Restaurant
         orderRepository = orderRepo;
     }
 
-    /** Connects only the restaurant repository, for use cases that need nothing else. */
     private static OpeningHours allDaySchedule()
     {
         Map<DayOfWeek, OpeningHours.TimeRange> schedule = new EnumMap<>(DayOfWeek.class);
@@ -118,6 +117,7 @@ public class Restaurant
         return new OpeningHours(schedule);
     }
 
+    /** Connects only the restaurant repository, for use cases that need nothing else. */
     public static void setRepository(IRestaurantRepository restaurants)
     {
         if (restaurants == null)
@@ -367,11 +367,13 @@ public class Restaurant
         this.deliveryFee = deliveryFee;
     }
 
+    /** Returns the minimum basket amount. */
     public double getMinimumBasket()
     {
         return minBasketAmount;
     }
 
+    /** Changes the minimum basket amount. */
     public final void setMinimumBasket(double minimumBasket)
     {
         if (!Double.isFinite(minimumBasket) || minimumBasket < 0.0)
