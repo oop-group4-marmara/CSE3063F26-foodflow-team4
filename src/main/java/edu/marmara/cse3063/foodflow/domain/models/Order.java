@@ -108,7 +108,7 @@ public class Order
         {
             throw new IllegalStateException("A delivery address is required. Please complete the registration.");
         }
-        Cart cart = customer.getCart();
+        Cart cart = customer.refreshCart();
         if (cart.isEmpty() || cart.getRestaurant() == null)
         {
             throw new IllegalStateException("The cart must contain at least one menu item.");
@@ -117,6 +117,10 @@ public class Order
         for (CartLine line : cart.getLines())
         {
             MenuItem item = line.getMenuItem();
+            if (!item.isAvailable())
+            {
+                throw new IllegalStateException("Remove unavailable item " + item.getId() + " from the cart first.");
+            }
             lines.add(new OrderLine(item.getName(), item.getPrice(), line.getQuantity()));
         }
         Restaurant restaurant = cart.getRestaurant();

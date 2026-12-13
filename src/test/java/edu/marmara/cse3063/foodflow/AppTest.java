@@ -31,12 +31,17 @@ class AppTest
     @Test
     void clockKeepsRunningFromTheGivenMoment()
     {
-        Clock system = Clock.systemUTC();
+        class TestClock extends Clock
+        {
+            private Instant now = SYSTEM.instant();
+            public java.time.ZoneId getZone() { return SYSTEM.getZone(); }
+            public Clock withZone(java.time.ZoneId zone) { return Clock.fixed(now, zone); }
+            public Instant instant() { return now; }
+        }
+        TestClock system = new TestClock();
         Clock clock = App.parseClock(new String[]{"--time=2026-11-20T21:30"}, system);
-
-        LocalDateTime now = LocalDateTime.now(clock);
-        assertFalse(now.isBefore(LocalDateTime.of(2026, 11, 20, 21, 30)));
-        assertTrue(now.isBefore(LocalDateTime.of(2026, 11, 20, 21, 31)));
+        system.now = system.now.plusSeconds(75);
+        assertEquals(LocalDateTime.of(2026, 11, 20, 21, 31, 15), LocalDateTime.now(clock));
     }
 
     @Test

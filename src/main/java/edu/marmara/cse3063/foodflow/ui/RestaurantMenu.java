@@ -40,7 +40,9 @@ final class RestaurantMenu
             if (restaurants.isEmpty())
                 output.println(cuisine.isEmpty() && district.isEmpty()
                         ? "No restaurants are available." : "No restaurants match the selected filters.");
-            else renderer.printRestaurantTable(restaurants);
+            else renderer.printRestaurantTable(restaurants, customer, clock);
+            logger.logOperation("customer " + customer.getEmail(), "Browse restaurants",
+                    "count " + restaurants.size());
             output.println();
             output.println("1. Filter restaurants");
             output.println("2. Clear filters");
@@ -57,6 +59,7 @@ final class RestaurantMenu
             }
             if (choice.getAsInt() == 2)
             {
+                logger.logOperation("customer " + customer.getEmail(), "Clear filters", "all restaurants");
                 restaurants = Restaurant.findAll();
                 cuisine = "";
                 district = "";
@@ -71,6 +74,7 @@ final class RestaurantMenu
             if (nextDistrict.get().strip().equals("0")) continue;
             cuisine = nextCuisine.get().strip();
             district = nextDistrict.get().strip();
+            logger.logOperation("customer " + customer.getEmail(), "Filter restaurants", "apply");
             restaurants = cuisine.isEmpty() && district.isEmpty()
                     ? Restaurant.findAll()
                     : Restaurant.filter(cuisine, district);
@@ -88,9 +92,11 @@ final class RestaurantMenu
         catch (IllegalArgumentException exception)
         {
             output.println("Error: " + exception.getMessage());
+            logger.logRefusal("customer " + customer.getEmail(), "View menu", exception.getMessage());
             return true;
         }
         renderer.printMenu(restaurant);
+        logger.logOperation("customer " + customer.getEmail(), "View menu", restaurant.getId());
         while (true)
         {
             output.println();
@@ -120,7 +126,7 @@ final class RestaurantMenu
             output.println("Added to the cart.");
             logger.logOperation("customer " + customer.getEmail(), "Add to cart",
                     restaurant.getId() + " " + itemId.get().strip() + " x " + amount);
-            renderer.printCart(customer.getCart());
+            renderer.printCart(customer);
         }
         catch (IllegalArgumentException | IllegalStateException exception)
         {

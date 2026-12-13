@@ -21,6 +21,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -35,6 +36,7 @@ class CourierTest
     @TempDir
     Path tempDir;
 
+    private DatabaseManager database;
     private Customer customer;
     private SqliteOrderRepository orders;
     private SqliteCourierRepository couriers;
@@ -216,7 +218,7 @@ class CourierTest
         Restaurant restaurant = new Restaurant("R01", "Kebapçı Mehmet", "Turkish", null, "Kadıköy", 25.0,
                 new ArrayList<>(List.of(new MenuItem("M1", "Lahmacun", "Main", 140.0))));
         TestRestaurantRepository restaurants = new TestRestaurantRepository(restaurant);
-        DatabaseManager database = TestDatabase.create(tempDir, Map.of(), List.of(startCouriers));
+        database = TestDatabase.create(tempDir, Map.of(), List.of(startCouriers));
         JsonDistrictRepository districts = new JsonDistrictRepository(
                 Map.of(kadikoy.name(), kadikoy, uskudar.name(), uskudar));
 
@@ -227,6 +229,7 @@ class CourierTest
         couriers = new SqliteCourierRepository(database);
 
         Customer.setRepositories(customers, restaurants, orders, districts);
+        Restaurant.setRepositories(restaurants, orders, couriers, districts);
         Courier.setRepositories(couriers, orders, districts);
     }
 
@@ -262,5 +265,61 @@ class CourierTest
     private static Courier courier(String id, String district, boolean online)
     {
         return new Courier(id, "Courier " + id, district, "1234", online, null);
+    }
+
+    private void failCourierWrites() throws java.sql.SQLException
+    {
+        try (var connection = database.openConnection(); var statement = connection.createStatement())
+        {
+            statement.execute("CREATE TRIGGER fail_update BEFORE UPDATE ON couriers "
+                    + "BEGIN SELECT RAISE(ABORT, 'simulated failure'); END");
+        }
+    }
+
+    @Test
+    void failedDeliveryRollsBackBothOrdersAndSession() throws Exception
+    {
+        start(courier("C01", "Üsküdar", true));
+        int job = readyOrderFor("C01");
+        int waiting = acceptedOrder(LATE);
+        Courier driver = login("C01");
+        driver.pickUpOrder(job);
+        failCourierWrites();
+        assertThrows(IllegalStateException.class, () -> driver.deliverOrder(job));
+        assertEquals("Üsküdar", driver.getDistrict());
+        assertEquals(Optional.of(job), driver.getActiveOrderId());
+        assertEquals(Optional.of(job), login("C01").getActiveOrderId());
+        assertEquals(OrderStatus.PICKED_UP, orders.findById(job).orElseThrow().getStatus());
+        assertTrue(orders.findById(waiting).orElseThrow().isWaitingForCourier());
+    }
+
+    @Test
+    void failedOnlineAssignmentLeavesCourierOfflineAndOrderWaiting() throws Exception
+    {
+        start(courier("C01", "Kadıköy", false));
+        int waiting = acceptedOrder(EARLY);
+        Courier driver = login("C01");
+        failCourierWrites();
+        assertThrows(IllegalStateException.class, () -> driver.setOnlineStatus(true));
+        assertFalse(driver.isOnline());
+        assertFalse(login("C01").isOnline());
+        assertTrue(orders.findById(waiting).orElseThrow().isWaitingForCourier());
+    }
+
+    @Test
+    void failedAssignmentRollsBackRestaurantAcceptance() throws Exception
+    {
+        start(courier("C01", "Kadıköy", true));
+        customer.addItemToCart("R01", "M1", 1, EARLY);
+        Order placed = customer.placeOrder(PaymentMethod.CASH_ON_DELIVERY.name(), EARLY);
+        int number = orderNumber(placed);
+        failCourierWrites();
+
+        assertThrows(IllegalStateException.class, () -> placed.getRestaurant().acceptOrder(number, 20, LATE));
+
+        Order reloaded = orders.findById(number).orElseThrow();
+        assertEquals(OrderStatus.PLACED, reloaded.getStatus());
+        assertNull(reloaded.getCourierId());
+        assertTrue(login("C01").getActiveOrderId().isEmpty());
     }
 }

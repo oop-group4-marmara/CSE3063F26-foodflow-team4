@@ -185,4 +185,19 @@ class DatabaseStartupTest
         }
         return names;
     }
+
+    @Test
+    void failedFirstRunDoesNotLeavePartialDatabase()
+    {
+        var loader = new JsonReferenceDataLoader(Path.of("data"));
+        var menus = loader.loadRestaurants();
+        var drivers = loader.loadCouriers();
+        var duplicate = List.of(drivers.getFirst(), drivers.getFirst());
+        assertThrows(IllegalStateException.class, () -> database.initializeWithReferenceData(menus, duplicate));
+        assertFalse(database.exists());
+        database.initializeWithReferenceData(menus, drivers);
+        database.checkIntegrity();
+        assertThrows(IllegalStateException.class, () -> database.initializeWithReferenceData(menus, drivers));
+        database.checkIntegrity();
+    }
 }

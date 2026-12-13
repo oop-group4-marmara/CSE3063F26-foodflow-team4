@@ -34,6 +34,7 @@ final class OrderMenu
         try
         {
             renderer.printOrderSummary(Order.checkout(customer));
+            logger.logOperation("customer " + customer.getEmail(), "Preview order", "checkout");
             output.println();
             while (true)
             {
@@ -42,10 +43,12 @@ final class OrderMenu
                 String normalized = answer.get().strip().toLowerCase(Locale.ROOT);
                 if (normalized.equals("n") || normalized.equals("no"))
                 {
+                    logger.logOperation("customer " + customer.getEmail(), "Decline preview", "cart retained");
                     output.println("The order was not placed. Your cart is unchanged.");
                     return true;
                 }
                 if (normalized.equals("y") || normalized.equals("yes")) break;
+                logger.logRefusal("customer " + customer.getEmail(), "Confirm order", "Expected y or n");
                 output.println("Please answer y or n.");
             }
             Order order = customer.placeOrder(PaymentMethod.CASH_ON_DELIVERY.name(), clock);
@@ -67,6 +70,7 @@ final class OrderMenu
         try
         {
             List<Order> orders = customer.getOrders();
+            logger.logOperation("customer " + customer.getEmail(), "My orders", "count " + orders.size());
             if (orders.isEmpty()) output.println("You have not placed any orders yet.");
             for (Order order : orders)
             {
@@ -81,6 +85,31 @@ final class OrderMenu
         catch (IllegalArgumentException | IllegalStateException exception)
         {
             output.println("Error: " + exception.getMessage());
+            logger.logRefusal("customer " + customer.getEmail(), "My orders", exception.getMessage());
         }
+    }
+
+    boolean cancel(Customer customer)
+    {
+        Optional<String> inputId = input.readLine("Order number (0 to go back): ");
+        if (inputId.isEmpty()) return false;
+        String id = inputId.get().strip();
+        if (id.equals("0")) return true;
+        String actor = "customer " + customer.getEmail();
+        try
+        {
+            int number = Integer.parseInt(id);
+            customer.cancelOrder(number);
+            output.println("Order #" + number + " cancelled.");
+            logger.logOperation(actor, "Cancel order", "#" + number);
+        }
+        catch (IllegalArgumentException | IllegalStateException refusal)
+        {
+            String message = refusal instanceof NumberFormatException
+                    ? "Please enter a whole number." : refusal.getMessage();
+            output.println("Error: " + message);
+            logger.logRefusal(actor, "Cancel order", message);
+        }
+        return true;
     }
 }

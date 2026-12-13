@@ -158,4 +158,43 @@ class RoleConsoleUITest
         }
         return bytes.toString(StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
+
+    @Test
+    void ownerWithdrawalStopsCustomerCheckoutAndKeepsCart() throws IOException
+    {
+        String output = run("2\nalice@example.com\n1\n3\nR01\n1\nM1\n1\n0\n0\n2\n"
+                + "3\nR01\n1971\n4\nM1\nn\n0\n2\nalice@example.com\n3\n4\n0\n0\n");
+        assertTrue(output.contains("Remove unavailable item M1"));
+        assertTrue(output.contains("Adana Kebap (unavailable)"));
+        assertTrue(customer.getOrders().isEmpty());
+        assertTrue(log().contains("REFUSAL customer alice@example.com | Place order"));
+    }
+
+    @Test
+    void customerAndCourierViewsAndInvalidChoicesAreLogged() throws IOException
+    {
+        String output = run("bad\n2\nalice@example.com\n1\n3\nR01\n1\nM1\n1\n0\n0\n4\n0\n5\n2\n"
+                + "4\nC01\n1234\n4\n0\n0\n");
+        assertTrue(output.contains("Open"));
+        assertTrue(output.contains("Delivery fee: 29.00 TL"));
+        assertTrue(output.contains("Total: 209.00 TL"));
+        String log = log();
+        for (String entry : List.of("Menu choice", "Browse restaurants", "View menu",
+                "View cart", "My orders", "Show active order"))
+        {
+            assertTrue(log.contains("| " + entry + " |"), entry);
+        }
+    }
+
+    @Test
+    void customerCannotCancelAcceptedOrderFromConsole() throws IOException
+    {
+        customer.addItemToCart("R01", "M1", 1, CLOCK);
+        Order order = customer.placeOrder(PaymentMethod.CASH_ON_DELIVERY.name(), CLOCK);
+        restaurant.acceptOrder(Math.toIntExact(order.getOrderNumber()), 20, CLOCK);
+        String output = run("2\nalice@example.com\n6\n1\n5\n0\n");
+        assertTrue(output.contains("Only a PLACED order can be cancelled."));
+        assertTrue(output.contains("ACCEPTED"));
+        assertTrue(log().contains("REFUSAL customer alice@example.com | Cancel order"));
+    }
 }

@@ -119,4 +119,18 @@ public class Cart
         }
         return subtotal;
     }
+
+    // BR-17: repository results are detached. Refresh by ID, preserving quantities.
+    void refreshFrom(Restaurant current)
+    {
+        ArrayList<CartLine> refreshed = new ArrayList<>();
+        for (CartLine line : lines)
+        {
+            MenuItem item = current.requireMenuItem(line.getMenuItem().getId());
+            refreshed.add(new CartLine(item, line.getQuantity()));
+        }
+        lines.clear();
+        lines.addAll(refreshed);
+        restaurant = current;
+    }
 }

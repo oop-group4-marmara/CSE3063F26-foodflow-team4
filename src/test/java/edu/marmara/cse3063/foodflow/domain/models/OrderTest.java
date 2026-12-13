@@ -312,4 +312,21 @@ class OrderTest
         assertThrows(IllegalArgumentException.class, () -> Customer.loginExisting("nobody@example.com").getOrders());
         assertThrows(IllegalArgumentException.class, () -> Customer.loginExisting(" ").getOrders());
     }
+
+    @Test
+    void checkoutReloadsDetachedMenuBeforePreviewAndPlacement()
+    {
+        fillCart();
+        MenuItem changed = new MenuItem("M1", "Adana Kebap", "Main", 220.0);
+        restaurants.save(new Restaurant("R01", "Kebapçı Mehmet", "Turkish", null, "Kadıköy", 30.0,
+                new ArrayList<>(List.of(changed, ayran))));
+        assertEquals(220.0, Order.checkout(customer).getLines().getFirst().getUnitPrice());
+        changed.setAvailable(false);
+        assertThrows(IllegalStateException.class, () -> customer.placeOrder(CASH, CLOCK));
+        assertEquals(2, customer.getCart().getLines().size());
+        assertTrue(customer.getOrders().isEmpty());
+        customer.getCart().removeItem("M1");
+        customer.getCart().removeItem("M1");
+        assertEquals(76.5, customer.placeOrder(CASH, CLOCK).getSubtotal());
+    }
 }

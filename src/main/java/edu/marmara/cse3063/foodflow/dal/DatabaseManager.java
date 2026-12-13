@@ -243,4 +243,31 @@ public class DatabaseManager implements AutoCloseable
     {
         return new IllegalStateException("The state database is damaged: " + reason + ".");
     }
+
+    /** Publishes the initial database only after schema creation and seeding succeed. */
+    public void initializeWithReferenceData(Map<String, Restaurant> restaurants, List<Courier> couriers)
+    {
+        Path directory = databasePath.toAbsolutePath().getParent();
+        try
+        {
+            Files.createDirectories(directory);
+            Path pending = Files.createTempFile(directory, "foodflow-", ".tmp");
+            try
+            {
+                DatabaseManager initial = new DatabaseManager(pending, schemaPath);
+                initial.initializeSchema();
+                initial.seedReferenceData(restaurants, couriers);
+                initial.checkIntegrity();
+                Files.move(pending, databasePath);
+            }
+            finally
+            {
+                Files.deleteIfExists(pending);
+            }
+        }
+        catch (IOException failure)
+        {
+            throw new IllegalStateException("Could not initialize the state database.", failure);
+        }
+    }
 }

@@ -3,6 +3,7 @@ package edu.marmara.cse3063.foodflow.dal;
 import edu.marmara.cse3063.foodflow.domain.models.Courier;
 import edu.marmara.cse3063.foodflow.domain.repositories.ICourierRepository;
 
+import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -107,6 +108,14 @@ public class SqliteCourierRepository implements ICourierRepository {
      */
     @Override
     public void save(Courier courier) {
+        try (var connection = database.openConnection()) {
+            writeCourier(connection, courier);
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Could not save courier " + courier.getId() + ".", exception);
+        }
+    }
+
+    static void writeCourier(Connection connection, Courier courier) throws SQLException {
         String sql = """
                 INSERT INTO couriers (id, name, district, pin, online, active_order_id)
                 VALUES (?, ?, ?, ?, ?, ?)
@@ -118,8 +127,7 @@ public class SqliteCourierRepository implements ICourierRepository {
                     active_order_id = excluded.active_order_id
                 """;
 
-        try (var connection = database.openConnection();
-             var statement = connection.prepareStatement(sql)) {
+        try (var statement = connection.prepareStatement(sql)) {
             statement.setString(1, courier.getId());
             statement.setString(2, courier.getName());
             statement.setString(3, courier.getDistrict());
@@ -134,8 +142,6 @@ public class SqliteCourierRepository implements ICourierRepository {
             }
 
             statement.executeUpdate();
-        } catch (SQLException exception) {
-            throw new IllegalStateException("Could not save courier " + courier.getId() + ".", exception);
         }
     }
 }
