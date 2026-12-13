@@ -8,6 +8,8 @@ import edu.marmara.cse3063.foodflow.domain.models.OrderLine;
 import edu.marmara.cse3063.foodflow.domain.models.PaymentMethod;
 import edu.marmara.cse3063.foodflow.domain.models.Restaurant;
 
+import edu.marmara.cse3063.foodflow.domain.models.Customer;
+import java.time.Clock;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -67,8 +69,9 @@ final class ConsoleRenderer
         output.println("Payment method: " + formatPaymentMethod(order.getPaymentMethod()));
     }
 
-    void printCart(Cart cart)
+    void printCart(Customer customer)
     {
+        Cart cart = customer.refreshCart();
         if (cart.isEmpty())
         {
             output.println("Your cart is empty.");
@@ -79,9 +82,24 @@ final class ConsoleRenderer
         {
             MenuItem item = line.getMenuItem();
             output.println(String.format(Locale.ROOT, "  %-8s %d x %s @ %.2f TL = %.2f TL", item.getId(),
-                    line.getQuantity(), item.getName(), item.getPrice(), line.getLineTotal()));
+                    line.getQuantity(), item.getName() + availability(item), item.getPrice(), line.getLineTotal()));
         }
         printAmount("Subtotal", cart.getSubtotal());
+        try
+        {
+            double fee = customer.deliveryFeeFor(cart.getRestaurant());
+            printAmount("Delivery fee", fee);
+            printAmount("Total", cart.getSubtotal() + fee);
+        }
+        catch (IllegalArgumentException | IllegalStateException missingRoute)
+        {
+            output.println("Delivery fee unavailable: " + missingRoute.getMessage());
+        }
+    }
+
+    private static String availability(MenuItem item)
+    {
+        return item.isAvailable() ? "" : " (unavailable)";
     }
 
     void printMenu(Restaurant restaurant)
@@ -100,21 +118,30 @@ final class ConsoleRenderer
             for (MenuItem item : category.getValue())
             {
                 output.println(String.format(Locale.ROOT, "  %-8s %-24s %8.2f TL",
-                        item.getId(), item.getName(), item.getPrice()));
+                        item.getId(), item.getName() + availability(item), item.getPrice()));
             }
         }
     }
 
-    void printRestaurantTable(List<Restaurant> restaurants)
+    void printRestaurantTable(List<Restaurant> restaurants, Customer customer, Clock clock)
     {
         List<String[]> rows = new ArrayList<>();
-        rows.add(new String[]{"ID", "Name", "Cuisine", "District"});
+        rows.add(new String[]{"ID", "Name", "Cuisine", "District", "Status", "Delivery fee"});
         for (Restaurant restaurant : restaurants)
         {
+            String fee;
+            try
+            {
+                fee = String.format(Locale.ROOT, "%.2f TL", customer.deliveryFeeFor(restaurant));
+            }
+            catch (IllegalArgumentException | IllegalStateException missingRoute)
+            {
+                fee = "Unknown route";
+            }
             rows.add(new String[]{restaurant.getId(), restaurant.getName(), restaurant.getCuisine(),
-                    restaurant.getDistrict()});
+                    restaurant.getDistrict(), restaurant.isOpen(clock) ? "Open" : "Closed", fee});
         }
-        int[] widths = new int[4];
+        int[] widths = new int[rows.getFirst().length];
         for (String[] row : rows)
         {
             for (int column = 0; column < widths.length; column++)
@@ -123,7 +150,7 @@ final class ConsoleRenderer
             }
         }
         String format = "%-" + widths[0] + "s | %-" + widths[1] + "s | %-" + widths[2]
-                + "s | %-" + widths[3] + "s%n";
+                + "s | %-" + widths[3] + "s | %-" + widths[4] + "s | %s%n";
         for (String[] row : rows)
         {
             output.printf(Locale.ROOT, format, (Object[]) row);

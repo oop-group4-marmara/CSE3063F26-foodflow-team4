@@ -9,15 +9,27 @@ public final class ConsoleInput
 {
     private final Scanner scanner;
     private final PrintStream output;
+    private final AuditLogger logger;
 
     public ConsoleInput(Scanner scanner, PrintStream output)
     {
+        this(scanner, output, null);
+    }
+
+    private ConsoleInput(Scanner scanner, PrintStream output, AuditLogger logger)
+    {
+        this.logger = logger;
         if (scanner == null || output == null)
         {
             throw new IllegalArgumentException("Scanner and output are required.");
         }
         this.scanner = scanner;
         this.output = output;
+    }
+
+    ConsoleInput withLogger(AuditLogger logger)
+    {
+        return new ConsoleInput(scanner, output, logger);
     }
 
     public Optional<String> readLine(String prompt)
@@ -48,7 +60,14 @@ public final class ConsoleInput
                     }
                 }
             }
-            catch (Exception exception) { }
+            catch (NumberFormatException ignored)
+            {
+                // Non-numeric values and unlisted choices share the same retry path.
+            }
+            if (logger != null)
+            {
+                logger.logRefusal("console", "Menu choice", "Invalid selection");
+            }
 
             output.println("Please enter one of the available options.");
         }

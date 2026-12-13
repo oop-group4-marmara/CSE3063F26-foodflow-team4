@@ -11,6 +11,7 @@ public final class ConsoleUI
 {
     private final Map<String, Customer> customersWithCarts = new HashMap<>();
     private Customer activeCustomer;
+    private final AuditLogger logger;
     private final WelcomeMenu welcomeMenu;
     private final CustomerMenu customerMenu;
     private final PrintStream output;
@@ -18,7 +19,9 @@ public final class ConsoleUI
     public ConsoleUI(ConsoleInput input, PrintStream output, Clock clock, AuditLogger logger)
     {
         this.output = output;
+        this.logger = logger;
 
+        input = input.withLogger(logger);
         ConsoleRenderer renderer = new ConsoleRenderer(output);
         RestaurantMenu restaurantMenu = new RestaurantMenu(input, renderer, output, clock, logger);
         CartMenu cartMenu = new CartMenu(input, renderer, output, logger);
@@ -42,6 +45,10 @@ public final class ConsoleUI
         {
             customersWithCarts.put(activeCustomer.getEmail(), activeCustomer);
         }
+        if (activeCustomer != null)
+        {
+            logger.logOperation("customer " + activeCustomer.getEmail(), "Log out", "change user");
+        }
         activeCustomer = null;
     }
 
@@ -55,6 +62,7 @@ public final class ConsoleUI
                     : welcomeMenu.show();
             output.println();
         }
+        logger.logOperation("console", "Exit", "session ended");
         output.println("Goodbye.");
         output.flush();
     }

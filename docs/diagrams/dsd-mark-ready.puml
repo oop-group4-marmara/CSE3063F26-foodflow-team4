@@ -1,0 +1,27 @@
+@startuml
+title UC12 • Mark an accepted order ready
+actor Owner
+boundary "menu : OwnerMenu" as ui
+entity "restaurant : Restaurant" as r
+participant "orders : IOrderRepository" as repo
+entity "order : Order" as o
+database SQLite
+Owner -> ui: Enter order number
+ui -> r: markOrderAsReady(id: int): void
+r -> repo: findById(id: int): Optional<Order>
+repo -> SQLite: Read order
+alt Missing or belongs to another restaurant
+ r --> ui: Refuse request
+else Restaurant owns order
+ r -> o: markReady(): void
+ note right of o: GRASP Information Expert — Order guards its status.
+ alt Not ACCEPTED
+  o --> r: IllegalStateException
+  r --> ui: Refuse transition
+ else ACCEPTED
+  r -> repo: save(order: Order): void
+  repo -> SQLite: Store READY and retain assignment
+  r --> ui: Confirm READY
+ end
+end
+@enduml

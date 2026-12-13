@@ -23,3 +23,4 @@ Undisclosed use is treated as an academic-integrity violation (see the syllabus)
 | 12.12.2026  | Çağatay Kağan | Claude | Used Claude to resolve conflicts.                                                                                                                    | Reviewed and accepted.
 | 12.12.2026  | Travacı       | Gemini | Got help writing Cart, OrderStateMachine, Order and Restaurant Tests.                                                                                | Reviewed and accepted.
 | 13.12.2026  | Ahmad         | Claude | Used Claude to add Javadoc comments, align GRASP notes, and assemble the RAD.                                                                        | Reviewed and accepted.
+| 13.12.2026 | İbrahim | OpenAI Codex | Investigate Iteration 2 gaps, fix cart refresh and dispatch persistence, update console flows and documentation, and verify with JUnit and a restart demo. | Local changes tested. Team review pending. |

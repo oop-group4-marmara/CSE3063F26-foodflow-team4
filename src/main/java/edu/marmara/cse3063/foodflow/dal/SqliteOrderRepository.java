@@ -388,4 +388,43 @@ public class SqliteOrderRepository implements IOrderRepository
             throw new IllegalStateException("Could not read orders waiting for a courier.", exception);
         }
     }
+
+    /** Saves delivery, any reassignment and the courier as one SQLite transaction. */
+    @Override
+    public synchronized void saveDispatch(Courier courier, List<Order> changes)
+    {
+        try (var connection = database.openConnection())
+        {
+            connection.setAutoCommit(false);
+            try
+            {
+                for (Order order : changes)
+                {
+                    updateOrder(connection, Math.toIntExact(order.getOrderNumber()), order);
+                }
+                SqliteCourierRepository.writeCourier(connection, courier);
+                connection.commit();
+            }
+            catch (SQLException | RuntimeException failure)
+            {
+                try
+                {
+                    connection.rollback();
+                }
+                catch (SQLException rollbackFailure)
+                {
+                    failure.addSuppressed(rollbackFailure);
+                }
+                throw failure;
+            }
+            for (Order order : changes)
+            {
+                order.recordSave(Math.toIntExact(order.getOrderNumber()));
+            }
+        }
+        catch (SQLException failure)
+        {
+            throw new IllegalStateException("Could not save courier assignment.", failure);
+        }
+    }
 }

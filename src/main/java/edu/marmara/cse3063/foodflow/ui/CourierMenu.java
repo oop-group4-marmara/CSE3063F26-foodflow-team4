@@ -57,6 +57,7 @@ public class CourierMenu
             String choice = prompt("courier " + courier.getId() + " > ");
             if (choice == null || choice.equals("0"))
             {
+                logger.logOperation(actor(courier), "Log out", "session ended");
                 return;
             }
             try
@@ -96,7 +97,7 @@ public class CourierMenu
             case "2" -> pickUpOrder(courier);
             case "3" -> deliverOrder(courier);
             case "4" -> showActiveOrder(courier);
-            default -> output.println("Unknown option.");
+            default -> throw new IllegalArgumentException("Unknown option.");
         }
     }
 
@@ -151,6 +152,8 @@ public class CourierMenu
     private void showActiveOrder(Courier courier)
     {
         Optional<Order> job = courier.getActiveJob();
+        logger.logOperation(actor(courier), "Show active order",
+                job.map(order -> "#" + order.getOrderNumber()).orElse("none"));
         if (job.isEmpty())
         {
             output.println("No active order.");
@@ -186,8 +189,7 @@ public class CourierMenu
         }
         catch (NumberFormatException notANumber)
         {
-            output.println("Please enter a whole number.");
-            return null;
+            throw new IllegalArgumentException("Please enter a whole number.");
         }
     }
 }

@@ -8,7 +8,6 @@ entity "courier : Courier" as courier
 entity "activeOrder : Order" as activeOrder
 entity "nextOrder : Order" as nextOrder
 participant "orderRepository : IOrderRepository" as orderRepo
-participant "courierRepository : ICourierRepository" as courierRepo
 database "db : SQLite" as db
 
 CourierActor -> console: Open courier operations
@@ -21,7 +20,7 @@ else Authenticated courier could not be found
 else Authenticated courier is available
     loop While the courier continues
         CourierActor -> menu: Confirm delivery of the active order
-        menu -> courier: deliverOrder(): Optional<Order>
+        menu -> courier: deliverOrder(orderId: int): Optional<Order>: Optional<Order>
         alt Courier has no active order
             courier --> menu: IllegalStateException
             menu --> CourierActor: No active order to deliver.
@@ -50,32 +49,28 @@ else Authenticated courier is available
                         Clear activeOrderId and set the courier's district
                         to the delivered order's delivery district (BR-15).
                     end note
-                    courier -> orderRepo: save(activeOrder)
-                    orderRepo -> db: Update the delivered order's status
-                    db --> orderRepo: Update completed
-                    orderRepo --> courier: void
-
                     courier -> orderRepo: findWaitingOrders()
                     orderRepo -> db: Read unassigned waiting orders
                     db --> orderRepo: Matching rows
                     orderRepo --> courier: waitingOrders (List<Order>)
                     opt At least one order is waiting (BR-15)
                         note right of courier: Select the order with the earliest acceptedAt as nextOrder.
-                        courier -> courier: assignTo(nextOrder)
+                        courier -> courier: getAssignedTo(nextOrder: Order): void
                         courier -> nextOrder: assignCourier(courierId)
                         nextOrder --> courier: void
                         note right of courier: Set activeOrderId to the next order's ID.
-                        courier -> orderRepo: save(nextOrder)
-                        orderRepo -> db: Update the next order's courier_id
-                        db --> orderRepo: Update completed
-                        orderRepo --> courier: void
                     end
-                    courier -> courierRepo: save(this)
-                    courierRepo -> db: Update district and active_order_id
-                    db --> courierRepo: Update completed
-                    courierRepo --> courier: void
+                    note right of courier: GRASP Information Expert — stage district and next job until commit.
+                    courier -> orderRepo: saveDispatch(updated: Courier, changes: List<Order>): void
+                    orderRepo -> db: Commit delivery, optional next assignment and courier together
+                    alt Write failure
+                        db --> orderRepo: Roll back all writes
+                        orderRepo --> courier: IllegalStateException
+                        courier --> menu: Keep previous job
+                    else Commit succeeded
                     courier --> menu: Optional<Order> (nextOrder if assigned, empty otherwise)
                     menu --> CourierActor: Confirm delivery and show any new assignment.
+                    end
                 end
             end
         end

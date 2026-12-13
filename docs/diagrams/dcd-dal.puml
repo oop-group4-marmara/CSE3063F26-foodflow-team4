@@ -14,6 +14,7 @@ hide empty members
     +findByCustomerEmail(email: String): List<Order>
     +findWaitingOrders(): List<Order>
     +save(o: Order): void
+    +saveDispatch(courier: Courier, orders: List<Order>): void
   }
   interface IRestaurantRepository {
     +findById(id: String): Optional<Restaurant>
@@ -52,6 +53,7 @@ hide empty members
     +findByCustomerEmail(email: String): List<Order>
     +findWaitingOrders(): List<Order>
     +save(o: Order): void
+    +saveDispatch(courier: Courier, orders: List<Order>): void
     +loadAll(): List<Order>
     -mapRow(row: ResultSet, connection: Connection): Order
     -loadLines(orderId: int, connection: Connection): List<OrderLine>
@@ -96,6 +98,7 @@ hide empty members
     +openConnection(): Connection
     +checkIntegrity(): void
     +initializeSchema(): void
+    +initializeWithReferenceData(restaurants: Map<String, Restaurant>, couriers: List<Courier>): void
     +seedReferenceData(restaurants: Map<String, Restaurant>, couriers: List<Courier>): void
   }
 
@@ -114,7 +117,7 @@ SqliteOrderRepository --> IRestaurantRepository
 
 note bottom of JsonReferenceDataLoader
   Implements IReferenceDataLoader (DIP).
-  Seeder (in domain.models) calls its methods one by one
+  App calls its methods
   at every startup to load districts, restaurants, and couriers.
 end note
 

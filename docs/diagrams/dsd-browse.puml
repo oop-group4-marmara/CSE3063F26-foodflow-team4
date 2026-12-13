@@ -1,0 +1,29 @@
+@startuml
+title UC2–UC4 • Browse restaurants and open a menu
+actor Customer
+boundary "menu : RestaurantMenu" as ui
+entity "restaurants : Restaurant" as r
+participant "catalog : IRestaurantRepository" as repo
+entity "customer : Customer" as c
+Customer -> ui: Browse
+ui -> r: findAll(): List<Restaurant>
+r -> repo: findAll(): List<Restaurant>
+opt Cuisine or district supplied
+ ui -> r: filter(cuisine: String, district: String): List<Restaurant>
+ r -> repo: findAll(): List<Restaurant>
+end
+loop Each result
+ ui -> r: isOpen(clock: Clock): boolean
+ ui -> c: deliveryFeeFor(restaurant: Restaurant): double
+end
+note right of r: GRASP Information Expert — Restaurant knows its hours and menu.
+Customer -> ui: Select restaurant
+ui -> r: findById(id: String): Restaurant
+r -> repo: findById(id: String): Optional<Restaurant>
+alt Known restaurant
+ ui -> r: getItemsByCategory(): Map<String, List<MenuItem>>
+ ui --> Customer: Show prices and availability
+else Unknown ID
+ ui --> Customer: Refuse selection
+end
+@enduml

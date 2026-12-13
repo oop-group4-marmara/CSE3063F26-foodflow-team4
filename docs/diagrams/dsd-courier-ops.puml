@@ -34,27 +34,27 @@ else Authenticated courier is available
                     orderRepo --> courier: waitingOrders (List<Order>)
                     opt At least one order is waiting
                         note right of courier: Select the order with the earliest acceptedAt.
-                        courier -> courier: assignTo(order)
+                        courier -> courier: getAssignedTo(order: Order): void
                         courier -> order: assignCourier(courierId)
                         order --> courier: void
                         note right of courier: Record the assigned order's ID as activeOrderId.
-                        courier -> orderRepo: save(order)
-                        orderRepo -> db: Update the order's courier_id
-                        db --> orderRepo: Update completed
-                        orderRepo --> courier: void
                     end
                 end
-                courier -> courierRepo: save(this)
-                courierRepo -> db: Update online and active_order_id
-                db --> courierRepo: Update completed
-                courierRepo --> courier: void
+                alt New assignment
+                    courier -> orderRepo: saveDispatch(updated: Courier, changes: List<Order>): void
+                    orderRepo -> db: Commit courier and order together
+                else No assignment
+                    courier -> courierRepo: save(updated: Courier): void
+                    courierRepo -> db: Store availability
+                end
+                note right of courier: GRASP Information Expert — update the session after commit.
                 courier --> menu: Optional<Order> (new assignment, if any)
                 menu --> CourierActor: Show current status and any new assignment.
             end
 
         else Pick up active order
             CourierActor -> menu: Select pick up active order
-            menu -> courier: pickUpOrder()
+            menu -> courier: pickUpOrder(orderId: int): void
             alt Courier has no active order
                 courier --> menu: IllegalStateException
                 menu --> CourierActor: No active order to pick up.

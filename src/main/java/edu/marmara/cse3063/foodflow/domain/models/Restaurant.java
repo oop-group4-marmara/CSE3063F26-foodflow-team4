@@ -230,9 +230,7 @@ public class Restaurant
     {
         Order order = requireOwnOrder(orderId);
         order.accept(preparationMinutes, clock);
-        // Saved before dispatch so that courier assignment sees an ACCEPTED order.
-        orderRepository.save(order);
-        return Courier.assignBestCourier(orderId, district);
+        return Courier.assignBestCourier(order, district);
     }
 
     /**

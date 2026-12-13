@@ -7,6 +7,8 @@ import edu.marmara.cse3063.foodflow.domain.repositories.IOrderRepository;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.Optional;
+import java.util.List;
+import java.util.ArrayList;
 
 /**
  * A courier with a current district, an online state and at most one active order.
@@ -74,6 +76,10 @@ public class Courier {
         if (foundOrder.isEmpty()) {
             throw new IllegalArgumentException("Order not found.");
         }
+        return assignBestCourier(foundOrder.get(), restaurantDistrict);
+    }
+
+    static Optional<Courier> assignBestCourier(Order order, String restaurantDistrict) {
         Optional<District> foundDistrict = districtRepository.findByName(restaurantDistrict);
         if (foundDistrict.isEmpty()) {
             throw new IllegalArgumentException("Unknown district: " + restaurantDistrict);
@@ -94,13 +100,12 @@ public class Courier {
             }
         }
         if (best == null) {
+            orderRepository.save(order);
             return Optional.empty();
         }
 
-        Order order = foundOrder.get();
         best.getAssignedTo(order);
-        orderRepository.save(order);
-        repository.save(best);
+        orderRepository.saveDispatch(best, List.of(order));
         return Optional.of(best);
     }
 
@@ -117,10 +122,15 @@ public class Courier {
             throw new IllegalStateException("Finish the active order before going offline.");
         }
         boolean cameOnline = online && !this.online;
+        Courier updated = new Courier(id, name, district, pin, online, activeOrderId);
+        Optional<Order> assigned = cameOnline ? updated.takeOldestWaitingOrder() : Optional.empty();
+        if (assigned.isPresent()) {
+            orderRepository.saveDispatch(updated, List.of(assigned.get()));
+        } else {
+            repository.save(updated);
+        }
         this.online = online;
-
-        Optional<Order> assigned = cameOnline ? takeOldestWaitingOrder() : Optional.empty();
-        repository.save(this);
+        activeOrderId = updated.activeOrderId;
         return assigned;
     }
 
@@ -147,12 +157,15 @@ public class Courier {
     public Optional<Order> deliverOrder(int orderId) {
         Order order = loadOwnJob(orderId, "deliver");
         order.markDelivered();
-        district = order.getDeliveryAddress().district();
-        activeOrderId = null;
-        orderRepository.save(order);
-
-        Optional<Order> next = takeOldestWaitingOrder();
-        repository.save(this);
+        // Publish the new location and job to the session only after commit.
+        Courier updated = new Courier(id, name, order.getDeliveryAddress().district(), pin, online, null);
+        Optional<Order> next = updated.takeOldestWaitingOrder();
+        List<Order> changes = new ArrayList<>();
+        changes.add(order);
+        next.ifPresent(changes::add);
+        orderRepository.saveDispatch(updated, changes);
+        district = updated.district;
+        activeOrderId = updated.activeOrderId;
         return next;
     }
 
@@ -195,10 +208,7 @@ public class Courier {
         Optional<Order> oldest = orderRepository.findWaitingOrders().stream()
                 .filter(Order::isWaitingForCourier)
                 .min(OLDEST_WAITING_FIRST);
-        oldest.ifPresent(order -> {
-            getAssignedTo(order);
-            orderRepository.save(order);
-        });
+        oldest.ifPresent(this::getAssignedTo);
         return oldest;
     }
 

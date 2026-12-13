@@ -34,6 +34,8 @@ class Customer
 + static setRepositories(ICustomerRepository customerRepo, IRestaurantRepository restaurantRepo, IOrderRepository orderRepo, IDistrictRepository districtRepo): void
 + static findByEmail(String email): Optional<Customer>
 + addItemToCart(String restaurantId, String itemId, int quantity, Clock clock): void
++ refreshCart(): Cart
++ deliveryFeeFor(Restaurant restaurant): double
 + placeOrder(String paymentMethod, Clock clock): Order
 + cancelOrder(int orderId): void
 + getOrders(): List<Order>
@@ -46,6 +48,7 @@ class Cart
 - lines: List<CartLine>
 + addItem(Restaurant restaurant, MenuItem item, int quantity): void
 + getSubtotal(): double
+~ refreshFrom(Restaurant current): void
 + isEmpty(): boolean
 + clear(): void
 }
@@ -154,6 +157,7 @@ class Courier
 + deliverOrder(int orderId): Optional<Order>
 + getAssignedTo(Order order): void
 + getActiveJob(): Optional<Order>
+~ static assignBestCourier(Order order, String restaurantDistrict): Optional<Courier>
 + static assignBestCourier(int orderId, String restaurantDistrict): Optional<Courier>
 }
 
@@ -178,6 +182,7 @@ interface IOrderRepository
 + findByCustomerEmail(String email): List<Order>
 + findWaitingOrders(): List<Order>
 + save(Order o): void
++ saveDispatch(Courier courier, List<Order> orders): void
 }
 
 interface IRestaurantRepository

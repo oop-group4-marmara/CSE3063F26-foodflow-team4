@@ -47,44 +47,22 @@ else Order belongs to this restaurant
         end note
         order --> restaurant: void
 
-        restaurant -> courierRepo: findAll()
-        courierRepo -> db: Read couriers
-        db --> courierRepo: Courier rows
-        courierRepo --> restaurant: allCouriers (List<Courier>)
-        restaurant -> districtRepo: findAllAsMap()
-        districtRepo --> restaurant: districts (Map<String, District>)
-        restaurant -> courierType: assignBestCourier(order, restaurantDistrict,\nallCouriers, districts)
-        note over courierType
-            Choose the nearest online courier with no active order (BR-15).
-            Measure distance from courier to restaurant. Break ties by lowest courier ID.
-        end note
-        alt Eligible courier found
-            courierType -> courier: assignTo(order)
-            courier -> order: assignCourier(courierId)
-            order --> courier: void
-            note right of courier: Set activeOrderId to the order's ID.
-            courier --> courierType: void
-            courierType --> restaurant: Optional containing assignedCourier
+        restaurant -> courierType: assignBestCourier(order: Order, district: String): Optional<Courier>
+        courierType -> districtRepo: findByName(district: String): Optional<District>
+        courierType -> courierRepo: findAll(): List<Courier>
+        note over courierType: GRASP Information Expert — compare free online couriers by distance then ID.
+        alt Eligible courier
+            courierType -> courier: getAssignedTo(order: Order): void
+            courier -> order: assignCourier(id: String): void
+            courierType -> orderRepo: saveDispatch(courier: Courier, changes: List<Order>): void
+            orderRepo -> db: Commit order and courier together or roll back both
         else No eligible courier
-            courierType --> restaurant: Empty Optional
+            courierType -> orderRepo: save(order: Order): void
+            orderRepo -> db: Store ACCEPTED with no courier
         end
-
-        group Save acceptance and any assignment in one transaction
-            restaurant -> orderRepo: save(order)
-            orderRepo -> db: Update status, preparation time, acceptedAt and courier ID
-            db --> orderRepo: Update completed
-            orderRepo --> restaurant: void
-            opt Courier was assigned
-                restaurant -> courierRepo: save(assignedCourier)
-                courierRepo -> db: Update active order ID
-                db --> courierRepo: Update completed
-                courierRepo --> restaurant: void
-            end
-        end
-        restaurant --> ui: Optional<Courier> (assigned courier, empty if waiting)
-        note right of ui: Remove the accepted order from the displayed list.
-        ui --> Owner: Order accepted. Display updated placed orders.
+        courierType --> restaurant: Optional<Courier>
+        restaurant --> ui: Optional<Courier>
+        ui --> Owner: Show assignment or waiting status
     end
 end
-
 @enduml

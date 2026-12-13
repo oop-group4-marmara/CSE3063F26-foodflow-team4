@@ -35,14 +35,16 @@ final class CustomerMenu
         output.println("3. Place order");
         output.println("4. View cart");
         output.println("5. My orders");
+        output.println("6. Cancel order");
         output.println("0. Exit");
         output.println();
 
-        OptionalInt choice = input.readChoice("Your choice: ", 0, 1, 2, 3, 4, 5);
+        OptionalInt choice = input.readChoice("Your choice: ", 0, 1, 2, 3, 4, 5, 6);
         if (choice.isEmpty() || choice.getAsInt() == 0) return false;
         if (choice.getAsInt() == 1) return restaurantMenu.browse(customer);
         if (choice.getAsInt() == 3) return orderMenu.place(customer);
         if (choice.getAsInt() == 4) return cartMenu.manage(customer);
+        if (choice.getAsInt() == 6) return orderMenu.cancel(customer);
         if (choice.getAsInt() == 5)
         {
             orderMenu.showOrders(customer);

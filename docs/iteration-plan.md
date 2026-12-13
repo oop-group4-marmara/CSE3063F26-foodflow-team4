@@ -1,3 +1,17 @@
+# Iteration 2
+
+| Role | Team member |
+| --- | --- |
+| Iteration Lead | Mesut Ahmet Travacı |
+| Quality Lead | Cihangir Yaman |
+| Integration Lead | İbrahim Kabadayı |
+| Modelling Lead | Ali Eren Şimşir |
+| Developers | Ahmad Azizi and Çağatay Kağan Atalay |
+
+The release goal is to take a customer order through owner acceptance, dispatch and delivery, then restore the result after restart. Check price changes and withdrawals before checkout, inject a failed courier write, and replay [the demo](sample-run.txt) before release. Review the diagrams against the same revision as the test run.
+
+---
+
 # Iteration plan, risks and retrospective
 _This plan was started at the beginning of Iteration 1 (setup, glossary and domain model rows) and completed after Iteration 1 completion. The table below shows the final state of the GitHub Projects board "Iteration 1" at the time of submission._
 

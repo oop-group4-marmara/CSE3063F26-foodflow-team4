@@ -24,7 +24,12 @@ Domain entities hold both state and the business rules that govern them, calling
 ## 3. Dependency Inversion Principle (DIP)
 To prevent Domain from depending on SQLite or JSON libraries, `domain.repositories` defines six contracts: `ICustomerRepository`, `IRestaurantRepository`, `IOrderRepository`, `ICourierRepository`, `IDistrictRepository`, and `IReferenceDataLoader`. The DAL package implements these interfaces, inverting the compile-time dependency arrow (`dal -> domain`). Domain rules can therefore be unit-tested in memory without a database, and storage implementations can change without touching domain logic.
 
-## 4. Startup Seeding (`Seeder`), Wiring & `--time` Clock Injection
-1. **Startup Seeding (`Seeder`):** To keep UI completely decoupled from DAL, `Seeder` resides in `domain.models` and depends on `IReferenceDataLoader`. At startup, `App` invokes `Seeder.seed()`, which calls `loadDistricts()`, `loadRestaurants()`, and `loadCouriers()` sequentially and saves initial aggregates via repositories. Unlike seeders that skip non-empty databases, `Seeder.seed()` runs on every application launch because each run initializes cleanly before runtime persistence takes over.
-2. **Dependency Wiring:** Repository and loader implementations (`Sqlite*Repository`, `JsonDistrictRepository`, `JsonReferenceDataLoader`) are bound to the static repository fields of `Customer`, `Restaurant`, `Courier`, and `Seeder` at startup so UI never references DAL.
-3. **Deterministic `--time` Clock Injection:** `App.parseClock(args)` checks for `--time=YYYY-MM-DD
+## 4. Startup, wiring and time
+
+App is the composition root. It reads restaurants, districts and couriers through JsonReferenceDataLoader. On first launch, DatabaseManager creates and seeds a temporary SQLite database, checks it and moves it into place. On later launches, App checks the saved database and restores the menu, customers and orders. Reapplying the initial menu would erase owner changes.
+
+App binds repositories to Customer, Restaurant and Courier and supplies a clock to the console and audit logger. The optional --time argument shifts the starting time while the clock keeps running. Static repository bindings limit the process to one configuration at a time.
+
+## 5. Consistent checkout and dispatch
+
+Customer refreshes cart lines by item ID. Order copies the current name and price only after checking availability. This separates a mutable cart from an immutable receipt. Courier selects the nearest eligible driver. The order repository writes the affected orders and courier on one connection, so a failed update cannot leave a job on only one side of the assignment.

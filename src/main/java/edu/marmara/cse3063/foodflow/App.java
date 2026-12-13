@@ -53,8 +53,7 @@ public class App {
             if (database.exists()) {
                 database.checkIntegrity();
             } else {
-                database.initializeSchema();
-                database.seedReferenceData(restaurants, couriers);
+                database.initializeWithReferenceData(restaurants, couriers);
             }
 
             var restaurantRepository = new SqliteRestaurantRepository(database, restaurants);

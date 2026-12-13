@@ -23,18 +23,24 @@ Run all commands from the repository root.
 
 `mvn package` writes `target/foodflow-1.0-SNAPSHOT.jar`. The same `mvn -B package` command runs on every push and pull request to `main` through GitHub Actions.
 
-## Current console flow
+## Iteration 2 demo
 
-Register or continue by e-mail, then browse restaurants and filter by cuisine or district. Filters accept case-insensitive partial text; blank fields apply no restriction. Open a restaurant's menu to add items to the cart, change quantities or remove items under "View cart", place the order (cash on delivery) and list it under "My orders". See [docs/sample-run.txt](docs/sample-run.txt) for a full session.
+Run `mvn -q compile exec:java "-Dexec.args=--time=2026-11-20T21:30"` from the repository root. The clock starts at the supplied local time and advances during the session. Omit the argument to use the system clock.
 
-Customers remain in memory until exit. Restaurant data is loaded from `data/restaurants.json`.
+On first launch, FoodFlow reads the three JSON files under `data/`, applies `docs/schema.sql` and seeds menus and couriers in `data/state/foodflow.db`. SQLite runs inside the application. Keep the JSON files in place on later launches. FoodFlow checks the database and restores saved changes. Back up the state file before attempting recovery if startup reports damage.
+
+Register a customer or continue by e-mail. Browse and filter restaurants, add available items and check the minimum before confirming a cash order. A customer can cancel a PLACED order with option 6. Switch users to log in as an owner or courier with the corresponding ID and PIN. Owners manage menus and process orders. Online couriers pick up READY orders assigned to them.
+
+See [the demo transcript](docs/sample-run.txt) for the three-role flow and restart. Use a fresh checkout for the original starting data. Operations and refusals appear in `logs/foodflow.log`.
 
 ## Project structure
 
 ```
 .
 ├── data/
-│   └── restaurants.json          # Restaurant and menu data
+│   ├── restaurants.json          # Restaurants and initial menus
+│   ├── districts.json            # Road distances
+│   └── couriers.json             # Initial couriers
 ├── docs/                         # Vision, use cases, glossary, iteration plans, UML diagrams
 ├── src/main/java/edu/marmara/cse3063/foodflow/
 │   ├── App.java                  # Application entry point and object wiring
@@ -56,10 +62,11 @@ FoodFlow has three layers under `edu.marmara.cse3063.foodflow`. The root-package
 
 ## Documentation
 
-- [Vision and scope](docs/vision.md)
-- [Use cases](docs/use-cases.md)
-- [Supplementary specification](docs/supplementary-spec.md)
-- [Glossary](docs/glossary.md)
+- [Requirements and use cases](docs/analysis/traceability.md)
+- [Vision and scope](docs/analysis/vision.md)
+- [Use cases](docs/analysis/use-cases.md)
+- [Supplementary specification](docs/analysis/supplementary-spec.md)
+- [Glossary](docs/analysis/glossary.md)
 - [Iteration plan](docs/iteration-plan.md)
 - [Sample console session](docs/sample-run.txt)
 - [AI usage log](docs/ai-usage-log.md)

@@ -98,12 +98,14 @@ class OrderConsoleUITest
     }
 
     @Test
-    void customerMenuShowsStatusAndCourierInOrderHistoryAndRejectsRemovedCancelOption() throws Exception
+    void customerCanCancelPlacedOrderOnceAndSeeBothStatuses() throws Exception
     {
-        String output = run(ADD_KEBAB_TO_CART + "3\ny\n6\n5\n0\n");
+        String output = run(ADD_KEBAB_TO_CART + "3\ny\n5\n6\n1\n6\n1\n5\n0\n");
 
-        assertFalse(output.contains("6. Cancel order"));
-        assertTrue(output.contains("Please enter one of the available options."));
+        assertTrue(output.contains("6. Cancel order"));
+        assertTrue(output.contains("Order #1 cancelled."));
+        assertTrue(output.contains("Only a PLACED order can be cancelled."));
+        assertTrue(output.contains("Order #1 - Kebapçı Mehmet - CANCELLED"));
         assertTrue(output.contains("Order #1 - Kebapçı Mehmet - PLACED"));
         assertTrue(output.contains("Courier: Unassigned"));
     }

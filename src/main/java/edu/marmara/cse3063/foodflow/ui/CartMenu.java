@@ -29,7 +29,16 @@ final class CartMenu
             output.println();
             output.println("Cart");
             Cart cart = customer.getCart();
-            renderer.printCart(cart);
+            try
+            {
+                renderer.printCart(customer);
+                logger.logOperation("customer " + customer.getEmail(), "View cart", "lines " + cart.getLines().size());
+            }
+            catch (IllegalArgumentException | IllegalStateException refusal)
+            {
+                output.println("Error: " + refusal.getMessage());
+                logger.logRefusal("customer " + customer.getEmail(), "View cart", refusal.getMessage());
+            }
             if (cart.isEmpty()) return true;
             output.println();
             output.println("1. Change a quantity");

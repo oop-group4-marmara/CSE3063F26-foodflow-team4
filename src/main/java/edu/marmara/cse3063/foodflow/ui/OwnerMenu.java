@@ -66,6 +66,7 @@ public class OwnerMenu
             String choice = prompt("owner " + restaurant.getId() + " > ");
             if (choice == null || choice.equals("0"))
             {
+                logger.logOperation(actor(restaurant), "Log out", "session ended");
                 return;
             }
             try
@@ -109,7 +110,7 @@ public class OwnerMenu
             case "6" -> acceptOrder(restaurant);
             case "7" -> rejectOrder(restaurant);
             case "8" -> markReady(restaurant);
-            default -> output.println("Unknown option.");
+            default -> throw new IllegalArgumentException("Unknown option.");
         }
     }
 
@@ -136,6 +137,7 @@ public class OwnerMenu
 
     private void showMenu(Restaurant restaurant)
     {
+        logger.logOperation(actor(restaurant), "Show menu", restaurant.getId());
         for (Map.Entry<String, List<MenuItem>> category : restaurant.getItemsByCategory().entrySet())
         {
             output.println(category.getKey());
@@ -184,8 +186,7 @@ public class OwnerMenu
         }
         if (!answer.equalsIgnoreCase("y") && !answer.equalsIgnoreCase("n"))
         {
-            output.println("Please answer y or n.");
-            return;
+            throw new IllegalArgumentException("Please answer y or n.");
         }
         boolean available = answer.equalsIgnoreCase("y");
         restaurant.setItemAvailability(itemId, available);
@@ -196,6 +197,7 @@ public class OwnerMenu
     private void listOpenOrders(Restaurant restaurant)
     {
         List<Order> open = restaurant.getOrders().stream().filter(OwnerMenu::isOpenOrder).toList();
+        logger.logOperation(actor(restaurant), "List open orders", "count " + open.size());
         if (open.isEmpty())
         {
             output.println("No open orders.");
@@ -281,8 +283,7 @@ public class OwnerMenu
         }
         catch (NumberFormatException notANumber)
         {
-            output.println("Please enter a whole number.");
-            return null;
+            throw new IllegalArgumentException("Please enter a whole number.");
         }
     }
 
@@ -299,8 +300,7 @@ public class OwnerMenu
         }
         catch (NumberFormatException notANumber)
         {
-            output.println("Please enter a number, for example 120.50.");
-            return null;
+            throw new IllegalArgumentException("Please enter a number, for example 120.50.");
         }
     }
 

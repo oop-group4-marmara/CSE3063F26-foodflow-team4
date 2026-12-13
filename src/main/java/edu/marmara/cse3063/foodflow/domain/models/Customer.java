@@ -225,7 +225,7 @@ public class Customer
 
         if (order.getSubtotal() < restaurant.getMinimumBasket()) {
             throw new IllegalStateException(
-                "Minimum basket is " + restaurant.getMinimumBasket() + " TL.");
+                String.format(Locale.ROOT, "Minimum basket is %.2f TL.", restaurant.getMinimumBasket()));
         }
 
         order.place(LocalDateTime.now(clock));
@@ -267,5 +267,23 @@ public class Customer
     public List<Order> getOrders()
     {
         return orderRepository.findByCustomerEmail(email);
+    }
+
+    /** Refreshes an active cart after the owner may have changed its menu. */
+    public Cart refreshCart()
+    {
+        if (!cart.isEmpty())
+        {
+            Restaurant current = restaurantRepository.findById(cart.getRestaurant().getId())
+                    .orElseThrow(() -> new IllegalStateException("Restaurant not found."));
+            cart.refreshFrom(current);
+        }
+        return cart;
+    }
+
+    /** Returns the distance-based fee for this customer's current address. */
+    public double deliveryFeeFor(Restaurant restaurant)
+    {
+        return deliveryFeeFor(restaurant, address);
     }
 }
