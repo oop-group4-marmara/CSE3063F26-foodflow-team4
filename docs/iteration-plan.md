@@ -56,3 +56,81 @@ Understand the product, document its requirements and domain, and deliver a thin
 * **Keep** — what worked: Work was tracked on the GitHub Projects board, with issues linked to pull requests and the documents (D1, D2, D3, D5) merged early through PRs. All planned items, including the optional F7, were finished.
 * **Problem** — what did not: This plan was only completed late, so the board and the plan were out of sync at delivery, and the feature work started late in the iteration. Business rules were placed in services instead of domain classes, money was stored as `double`, services threw raw `Exception`, and `ConsoleUI` initially grew into a 617-line god class. These were addressed by splitting `ConsoleUI` into menu classes and `ConsoleRenderer`, and introducing specific unchecked exceptions (`IllegalArgumentException`, `IllegalStateException`).
 * **Try** — one concrete change for the next iteration: Complete this file in the first planning meeting of Iteration 2, with owners, reviewers and estimates, and update it at every stand-up.
+# Iteration 3
+_This plan was made in the first planning meeting of Iteration 3. The table below mirrors the GitHub Projects board "Iteration 3"; the board is updated at every stand-up._
+
+## Roles
+| Role             | Team member          | GitHub          |
+|------------------|----------------------|-----------------|
+| Iteration Lead   | Çağatay Kağan Atalay | Ckatalay        |
+| Quality Lead     | Mesut Ahmet Travacı  | MesutMG         |
+| Integration Lead | Ahmad Azizi          | AhmadAziizi     |
+| Modelling Lead   | Ali Eren Şimşir      | ashpynx         |
+| Developer        | Cihangir Yaman       | cihangiryaman   |
+| Developer        | İbrahim Kabadayı     | ibrahimkabadayi |
+
+## Iteration 3 goal
+Rewrite the Iteration 2 system in Python as three FastAPI services (Catalog 8001, Ordering 8002, Delivery 8003) and a console client, with the same actors, features and business rules, each service with three tiers and its own data (D1–D8).
+
+## Schedule
+The Classroom deadline is Tue 29 Dec 2026, 19:00. Our internal deadline is **Sun 27 Dec**, so Mon 28 and Tue 29 Dec are kept free as buffer.
+
+| Phase     | Dates               | Milestone                                                                                                        |
+|-----------|---------------------|------------------------------------------------------------------------------------------------------------------|
+| 1. Design | Fri 18 – Sun 20 Dec | D2–D5 merged to main before any service code (design gate #175).                                                 |
+| 2. Port   | Mon 21 – Wed 23 Dec | Domain classes and rules in Python with pytest tests, DAL per service, demo scenario green in one process (#186). |
+| 3. Split  | Wed 23 – Sat 26 Dec | Each service behind FastAPI, httpx calls with timeouts, console client, run script, demo script end to end (#194). |
+| 4. Finish | Mon 21 – Sun 27 Dec | All analysis and design artifacts updated with change logs, Analysis-Design.pdf, I3-report.pdf, tag and turn in. |
+
+The critical path runs through the Ordering service: #167 → #169 → #175 → #176 → #178 → #181 → #184 → #187 → #190 → #192 → #194 → #201 → #202.
+
+## Planned work
+| ID   | Phase  | Item (feature / artifact)                                                                                          | Owner (GitHub)  | Reviewer                       | Start      | Target     | Estimate (h) | Status |
+|------|--------|--------------------------------------------------------------------------------------------------------------------|-----------------|--------------------------------|------------|------------|--------------|--------|
+| #166 | Design | Iteration 3 plan: roles, owners, reviewers and dates in docs/iteration-plan.md                                     | Ckatalay        | cihangiryaman, MesutMG         | Fri 18 Dec | Fri 18 Dec | 2            | To do  |
+| #167 | Design | D2: Service decomposition: component diagram, ownership table and boundary rationale                               | cihangiryaman   | ashpynx, Ckatalay              | Fri 18 Dec | Sat 19 Dec | 4            | To do  |
+| #168 | Design | D3 + D4: Catalog service: endpoint table and Python DCD                                                            | Ckatalay        | ashpynx, AhmadAziizi           | Sat 19 Dec | Sun 20 Dec | 3            | To do  |
+| #169 | Design | D3 + D4: Ordering service: endpoint table and Python DCD                                                           | ibrahimkabadayi | ashpynx, AhmadAziizi           | Sat 19 Dec | Sun 20 Dec | 5            | To do  |
+| #170 | Design | D3 + D4: Delivery service: endpoint table and Python DCD                                                           | cihangiryaman   | ashpynx, ibrahimkabadayi       | Sat 19 Dec | Sun 20 Dec | 3            | To do  |
+| #171 | Design | D5: DSD Place Order (Ordering → Catalog)                                                                           | MesutMG         | ashpynx, cihangiryaman         | Sun 20 Dec | Sun 20 Dec | 2            | To do  |
+| #172 | Design | D5: DSD Accept Order with courier assignment (Ordering → Delivery)                                                 | ibrahimkabadayi | ashpynx, AhmadAziizi           | Sun 20 Dec | Sun 20 Dec | 2            | To do  |
+| #173 | Design | D5: DSD Pick Up and Deliver (Delivery → Ordering)                                                                  | cihangiryaman   | ashpynx, AhmadAziizi           | Sun 20 Dec | Sun 20 Dec | 2            | To do  |
+| #174 | Design | D5: DSD failure: Delivery does not answer on Accept Order                                                          | ashpynx         | AhmadAziizi, Ckatalay          | Sun 20 Dec | Sun 20 Dec | 2            | To do  |
+| #175 | Design | Design gate: D2–D5 merged to main before any service code                                                          | MesutMG         | ashpynx, ibrahimkabadayi       | Sun 20 Dec | Sun 20 Dec | 1            | To do  |
+| #176 | Port   | Python skeleton: pyproject, service layout, clock and logging per service                                          | ashpynx         | MesutMG, Ckatalay              | Mon 21 Dec | Mon 21 Dec | 3            | To do  |
+| #177 | Port   | pytest set-up and GitHub Actions CI for the three services                                                         | MesutMG         | ashpynx, cihangiryaman         | Mon 21 Dec | Mon 21 Dec | 2            | To do  |
+| #178 | Port   | Gateway Protocols, in-process adapters and fakes (CatalogGateway, DeliveryGateway, OrderingGateway)                | AhmadAziizi     | cihangiryaman, ibrahimkabadayi | Mon 21 Dec | Mon 21 Dec | 3            | To do  |
+| #179 | Port   | Port Catalog domain: Restaurant, MenuItem, OpeningHours (F-17, F-19, F-20, BR-10, BR-17)                           | Ckatalay        | MesutMG, AhmadAziizi           | Mon 21 Dec | Tue 22 Dec | 4            | To do  |
+| #180 | Port   | Port Ordering domain: Customer, Address, Cart, CartLine, Money (F-1 … F-11, BR-1 … BR-5, BR-8)                     | MesutMG         | Ckatalay, ashpynx              | Mon 21 Dec | Tue 22 Dec | 4            | To do  |
+| #181 | Port   | Port Ordering domain: Order, OrderLine, OrderStatus state machine, delivery fee (BR-6, BR-7, BR-11 … BR-14, BR-17) | ibrahimkabadayi | MesutMG, ashpynx               | Mon 21 Dec | Tue 22 Dec | 5            | To do  |
+| #182 | Port   | Port Delivery domain: Courier, dispatch queue, districts (F-26 … F-30, BR-15, BR-16)                               | cihangiryaman   | AhmadAziizi, ibrahimkabadayi   | Mon 21 Dec | Tue 22 Dec | 4            | To do  |
+| #183 | Port   | Catalog DAL: sqlite3 repositories, seed from restaurants.json, round-trip test                                     | Ckatalay        | ibrahimkabadayi, ashpynx       | Tue 22 Dec | Wed 23 Dec | 3            | To do  |
+| #184 | Port   | Ordering DAL: customers, carts, orders and districts (sqlite3, one transaction per operation)                      | MesutMG         | ashpynx, Ckatalay              | Tue 22 Dec | Wed 23 Dec | 4            | To do  |
+| #185 | Port   | Delivery DAL: couriers, waiting queue and districts                                                                | cihangiryaman   | Ckatalay, ibrahimkabadayi      | Tue 22 Dec | Wed 23 Dec | 3            | To do  |
+| #186 | Port   | In-process safety net: demo scenario through the three domains in one pytest run                                   | ibrahimkabadayi | cihangiryaman, AhmadAziizi     | Wed 23 Dec | Wed 23 Dec | 3            | To do  |
+| #187 | Split  | httpx gateway clients with timeouts: 503 and no half-save when a service is down                                   | AhmadAziizi     | Ckatalay, ibrahimkabadayi      | Wed 23 Dec | Thu 24 Dec | 4            | To do  |
+| #188 | Split  | Catalog API tier: FastAPI routers, Pydantic models, error mapping, request logging, TestClient tests               | Ckatalay        | ashpynx, cihangiryaman         | Wed 23 Dec | Thu 24 Dec | 4            | To do  |
+| #189 | Split  | Delivery API tier: FastAPI routers, Pydantic models, error mapping, request logging, TestClient tests              | cihangiryaman   | AhmadAziizi, ashpynx           | Wed 23 Dec | Thu 24 Dec | 4            | To do  |
+| #190 | Split  | Ordering API tier: FastAPI routers, Pydantic models, error mapping, request logging, TestClient tests              | MesutMG         | AhmadAziizi, ashpynx           | Thu 24 Dec | Fri 25 Dec | 5            | To do  |
+| #191 | Split  | Console client: customer, owner and courier commands over HTTP with friendly errors                                | ashpynx         | Ckatalay, cihangiryaman        | Tue 22 Dec | Fri 25 Dec | 8            | To do  |
+| #192 | Split  | run.sh / run.ps1, FOODFLOW_TIME, per-service log files and README                                                  | AhmadAziizi     | ashpynx, cihangiryaman         | Thu 24 Dec | Fri 25 Dec | 3            | To do  |
+| #193 | Split  | Optional: Docker Compose and a retry around the Delivery call                                                      | AhmadAziizi     | Ckatalay, cihangiryaman        | Fri 25 Dec | Sat 26 Dec | 3            | To do  |
+| #194 | Split  | End-to-end demo script: sample run, stopped Delivery service, restart persistence                                  | MesutMG         | cihangiryaman, ibrahimkabadayi | Fri 25 Dec | Sat 26 Dec | 3            | To do  |
+| #195 | Finish | D1: Use-case diagram and use cases updated, with change log                                                        | cihangiryaman   | ashpynx, MesutMG               | Mon 21 Dec | Wed 23 Dec | 3            | To do  |
+| #196 | Finish | D1: Domain model, Order state machine and package/component diagram updated                                        | AhmadAziizi     | ashpynx, ibrahimkabadayi       | Tue 22 Dec | Thu 24 Dec | 4            | To do  |
+| #197 | Finish | D1: Vision, glossary and FURPS+ updated with service-architecture NFRs                                             | AhmadAziizi     | MesutMG, cihangiryaman         | Thu 24 Dec | Sat 26 Dec | 3            | To do  |
+| #198 | Finish | D1: SSDs and operation contracts updated, with change logs                                                         | ibrahimkabadayi | ashpynx, Ckatalay              | Thu 24 Dec | Sat 26 Dec | 4            | To do  |
+| #199 | Finish | Design audit: DCDs, DSDs and API tables match the final code; GRASP/SOLID notes                                    | ashpynx         | Ckatalay, AhmadAziizi          | Fri 25 Dec | Sat 26 Dec | 3            | To do  |
+| #200 | Finish | Analysis-Design.pdf: assemble all updated analysis and design artifacts                                            | ashpynx         | cihangiryaman, MesutMG         | Sat 26 Dec | Sun 27 Dec | 3            | To do  |
+| #201 | Finish | D8: I3-report.pdf (Project Handbook format, ≤ 10 pages)                                                            | Ckatalay        | ibrahimkabadayi, MesutMG       | Fri 25 Dec | Sun 27 Dec | 6            | To do  |
+| #202 | Finish | Tag iteration-3, zip and turn in on Classroom; peer evaluations                                                    | Ckatalay        | ashpynx, cihangiryaman         | Sun 27 Dec | Sun 27 Dec | 1            | To do  |
+
+## Top risks
+| # | Risk                                                                                                                                 | Likelihood (L/M/H) | Impact (L/M/H) | Mitigation                                                                                                                                                                                  |
+|---|--------------------------------------------------------------------------------------------------------------------------------------|--------------------|----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 1 | Service code is committed before the design, so the Git history does not show "design before code".                                  | M                  | H              | No service code PR is merged before the design gate #175 is closed on Sun 20 Dec. The skeleton #176 is the first code PR.                                                                   |
+| 2 | Analysis and design artifacts are not updated or no longer match the code, which loses points under Analysis & service design and Design. | H                  | H              | Diagrams are updated in the same PR as the code. Every artifact gets a change log. The Modelling Lead walks every diagram against main in the design audit #199 before the PDF is assembled. |
+| 3 | A service crashes or saves half an operation when another service does not answer.                                                    | M                  | H              | Every httpx call has a timeout and raises `GatewayUnavailable`; the domain calls the other service before it saves anything. The failure DSD #174 and the stopped-service step of #194 check it. |
+| 4 | The holiday period and the short window delay the Ordering service, which is on the critical path.                                     | M                  | H              | The other services and the client build against the endpoint tables and fakes, so nobody waits for Ordering. Stand-up every two days; Could items (#193) are cut first if behind.            |
+| 5 | Java written in Python or forbidden shortcuts (ORM, Pydantic models stored as data, rules in routers or the client).                  | M                  | M              | Reviewers check type hints, dataclasses, Enum, Protocols and properties, hand-written SQL, and thin routers before approving.                                                                |
+| 6 | A member cannot explain a part of the design or code in the individual questions, which gives that member 0 for Iteration 3.          | M                  | H              | Every PR has two reviewers from other members, and each owner explains their service to the team before the demo.                                                                         |
