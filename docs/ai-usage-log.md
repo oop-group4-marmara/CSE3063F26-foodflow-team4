@@ -24,3 +24,4 @@ Undisclosed use is treated as an academic-integrity violation (see the syllabus)
 | 12.12.2026  | Travacı       | Gemini | Got help writing Cart, OrderStateMachine, Order and Restaurant Tests.                                                                                | Reviewed and accepted.
 | 13.12.2026  | Ahmad         | Claude | Used Claude to add Javadoc comments, align GRASP notes, and assemble the RAD.                                                                        | Reviewed and accepted.
 | 12.12.2026  | Travacı       | Gemini | Got help refactoring contracts.md, I2-report.md, design.pdf, i2-report.pdf.| Reviewed, edited and accepted.
+| 19.12.2026  | Cihangir      | Codex  | Check the D2 service boundaries, rule ownership and component diagram. | Reviewed, edited and accepted. |
