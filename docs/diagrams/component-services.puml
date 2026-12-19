@@ -1,0 +1,47 @@
+@startuml
+title FoodFlow - Iteration 3 service decomposition (D2)
+
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam nodesep 45
+skinparam ranksep 55
+skinparam ArrowColor #334155
+skinparam ArrowFontColor #334155
+skinparam component {
+    BackgroundColor #EBF4FF
+    BorderColor #285780
+}
+skinparam database {
+    BackgroundColor #F8FAFC
+    BorderColor #64748B
+}
+
+component "**Console client**\nCustomer, Owner, Courier" as Client #F1F5F9
+component "**Catalog**\nFastAPI (8001)" as Catalog
+component "**Ordering**\nFastAPI (8002)" as Ordering
+component "**Delivery**\nFastAPI (8003)" as Delivery
+
+database "Catalog SQLite\nRestaurants and menus" as CatalogDB
+database "Ordering SQLite\nCustomers, carts and orders" as OrderingDB
+database "Delivery SQLite\nCouriers, jobs and queue" as DeliveryDB
+
+Client --> Catalog : HTTP\nOwner login\nMenu changes
+Client --> Ordering : HTTP\n<U+00A0> Customers, carts\nand orders
+Client --> Delivery : HTTP\nCourier login,\nstatus and jobs
+
+Ordering -left-> Catalog : HTTP · CatalogGateway\nRestaurants, menus, prices\nand availability
+Ordering -right-> Delivery : HTTP · DeliveryGateway\nAssign or look up a courier
+Delivery -left-> Ordering : HTTP · OrderingGateway\nJob details, pickup and delivery
+
+Catalog ..> CatalogDB : <U+00A0> local DAL
+Ordering ..> OrderingDB : <U+00A0> local DAL
+Delivery ..> DeliveryDB : <U+00A0> local DAL
+
+legend bottom
+  **GRASP Low Coupling**   Services exchange data over HTTP. Each DAL accesses only its own SQLite file.
+  **SOLID Dependency Inversion**   The calling domain defines the gateway Protocol. An HTTP client implements it.
+endlegend
+
+caption I2 to I3: The console now calls three independent services so each can restore its own data.
+@enduml
