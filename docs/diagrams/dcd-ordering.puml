@@ -1,0 +1,504 @@
+@startuml
+title FoodFlow · Ordering (8002) · Python design class diagram (D4)
+
+hide circle
+hide empty members
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle folder
+skinparam ArrowColor #475569
+skinparam nodesep 24
+skinparam ranksep 36
+skinparam class {
+  BorderColor #48617C
+  BackgroundColor White
+  HeaderBackgroundColor #E4EFFB
+  FontColor #123856
+  AttributeFontSize 13
+}
+skinparam note {
+  BackgroundColor #FFF8DE
+  BorderColor #BA9447
+}
+skinparam package {
+  BorderColor #7188A1
+  FontColor #123856
+}
+
+package "api  /  Pydantic responses" as Responses #F1F6FC {
+  class AddressOut {
+    + district: str
+    + street: str
+  }
+  class CustomerOut {
+    + customer_id: int
+    + name: str
+    + email: str
+    + address: AddressOut
+  }
+  class RestaurantRefOut {
+    + restaurant_id: str
+    + name: str
+    + district: str
+  }
+  class RestaurantOut {
+    + cuisine: str
+    + open: bool
+    + minimum_basket: Decimal
+    + delivery_fee: Decimal
+  }
+  class MenuOut {
+    + restaurant: RestaurantOut
+    + categories: dict[str, list[ItemOut]]
+  }
+  class ItemOut {
+    + item_id: str
+    + name: str
+    + price: Decimal
+    + available: bool
+  }
+  class LineOut {
+    + item_id: str
+    + item_name: str
+    + unit_price: Decimal
+    + quantity: int
+    + line_total: Decimal
+  }
+  class CartLineOut {
+    + available: bool
+  }
+  class CartOut {
+    + restaurant_id: str | None
+    + lines: list[CartLineOut]
+    + subtotal: Decimal
+    + delivery_fee: Decimal
+    + total: Decimal
+  }
+  class StatusOut {
+    + order_id: int
+    + status: OrderStatus
+  }
+  class ReceiptOut {
+    + restaurant: RestaurantRefOut
+    + delivery_address: AddressOut
+    + lines: list[LineOut]
+    + subtotal: Decimal
+    + delivery_fee: Decimal
+    + total: Decimal
+    + placed_at: datetime
+    + payment_method: Literal["CASH_ON_DELIVERY"]
+  }
+  class OrderViewOut {
+    + prep_minutes: int | None
+    + accepted_at: datetime | None
+    + reason: str | None
+    + courier_id: str | None
+  }
+  class AcceptanceOut {
+    + prep_minutes: int
+    + accepted_at: datetime
+    + courier_id: str | None
+  }
+  class JobOut {
+    + restaurant: RestaurantRefOut
+    + delivery_address: AddressOut
+  }
+  class CompletionOut {
+    + delivery_district: str
+  }
+  class ErrorOut {
+    + detail: str
+  }
+  StatusOut <|-- ReceiptOut
+  ReceiptOut <|-- OrderViewOut
+  StatusOut <|-- JobOut
+  StatusOut <|-- AcceptanceOut
+  StatusOut <|-- CompletionOut
+  RestaurantRefOut <|-- RestaurantOut
+  LineOut <|-- CartLineOut
+  CartLineOut "0..*" --* "1" CartOut
+  CustomerOut --> AddressOut
+  RestaurantOut <-- MenuOut
+  ItemOut <-- MenuOut
+}
+
+package "api  /  FastAPI and Pydantic" as API #F1F6FC {
+  class ShoppingRoutes <<router>> {
+    - shopping: Shopping
+    + register(body: RegistrationIn): CustomerOut
+    + login(body: LoginIn): CustomerOut
+    + restaurants(id: int, cuisine: str | None, district: str | None): list[RestaurantOut]
+    + menu(id: int, restaurant_id: str): MenuOut
+    + cart(id: int): CartOut
+    + add_item(id: int, body: AddItemIn): CartOut
+    + change_quantity(id: int, item_id: str, body: QuantityIn): None
+    + remove_item(id: int, item_id: str): None
+    + clear_cart(id: int): None
+    + place_order(id: int): ReceiptOut
+  }
+  class OrderRoutes <<router>> {
+    - orders: OrderActions
+    + history(id: int): list[OrderViewOut]
+    + cancel(id: int, body: CancelIn): StatusOut
+    + restaurant_orders(id: str, owner_id: str, status: OrderStatus | None): list[OrderViewOut]
+    + accept(id: int, owner_id: str, body: AcceptIn): AcceptanceOut
+    + reject(id: int, owner_id: str, body: RejectIn): StatusOut
+    + ready(id: int, owner_id: str): StatusOut
+    + job(id: int): JobOut
+    + picked_up(id: int): StatusOut
+    + delivered(id: int): CompletionOut
+  }
+  class RegistrationIn <<Pydantic>> {
+    + name: str
+    + email: str
+    + address: AddressIn
+  }
+  class LoginIn <<Pydantic>> {
+    + email: str
+  }
+  class AddressIn <<Pydantic>> {
+    + district: str
+    + street: str
+  }
+  class AddItemIn <<Pydantic>> {
+    + restaurant_id: str
+    + item_id: str
+    + quantity: int
+  }
+  class QuantityIn <<Pydantic>> {
+    + quantity: int
+  }
+  class CancelIn <<Pydantic>> {
+    + customer_id: int
+  }
+  class AcceptIn <<Pydantic>> {
+    + prep_minutes: int
+  }
+  class RejectIn <<Pydantic>> {
+    + reason: str
+  }
+  ShoppingRoutes .up.> RegistrationIn
+  ShoppingRoutes .up.> LoginIn
+  ShoppingRoutes .up.> AddItemIn
+  ShoppingRoutes .up.> QuantityIn
+  OrderRoutes .up.> CancelIn
+  OrderRoutes .up.> AcceptIn
+  OrderRoutes .up.> RejectIn
+  RegistrationIn *-right- AddressIn
+  ShoppingRoutes -[hidden]right- OrderRoutes
+  note top of OrderRoutes
+    **GRASP Controller**
+    Each router calls Shopping or OrderActions once.
+    The router reads owner_id from X-Restaurant-Id.
+    OrderActions checks it against the order.
+  end note
+}
+
+package "domain  /  Plain Python" as Domain #F6FAF7 {
+  class Shopping <<Controller>> {
+    - customers: CustomerRepository
+    - orders: OrderRepository
+    - districts: DistrictRepository
+    - catalog: CatalogGateway
+    - clock: Clock
+    + register(name: str, email: str, address: Address): Customer
+    + login(email: str): Customer
+    + restaurants(id: int, cuisine: str | None, district: str | None): list[tuple[Listing, Money]]
+    + menu(id: int, restaurant_id: str): tuple[Menu, Money]
+    + cart(id: int): tuple[Cart, Money]
+    + add_item(id: int, restaurant_id: str, item_id: str, quantity: int): tuple[Cart, Money]
+    + change_quantity(id: int, item_id: str, quantity: int): None
+    + remove_item(id: int, item_id: str): None
+    + clear_cart(id: int): None
+    + place_order(id: int): Order
+    - open_menu(restaurant_id: str, at: datetime): Menu
+    - fee(origin: str, address: Address): Money
+  }
+  class OrderActions <<Controller>> {
+    - customers: CustomerRepository
+    - orders: OrderRepository
+    - delivery: DeliveryGateway
+    - clock: Clock
+    + history(id: int): list[OrderView]
+    + cancel(id: int, customer_id: int): Order
+    + restaurant_orders(id: str, owner_id: str, status: OrderStatus | None): list[OrderView]
+    + accept(id: int, owner_id: str, prep_minutes: int): OrderView
+    + reject(id: int, owner_id: str, reason: str): Order
+    + ready(id: int, owner_id: str): Order
+    + job(id: int): Order
+    + picked_up(id: int): Order
+    + delivered(id: int): Order
+    - for_owner(id: int, owner_id: str): Order
+    - view(order: Order): OrderView
+  }
+
+  class Customer <<dataclass>> {
+    - customer_id: int | None
+    - name: str
+    - email: str
+    - address: Address
+    - cart: Cart
+    + __post_init__(): None
+    + place_order(menu: Menu, fee: Money, at: datetime): Order
+  }
+  class Address <<frozen dataclass>> {
+    + district: str
+    + street: str
+    + __post_init__(): None
+  }
+  class Cart {
+    - restaurant_id: str | None
+    - lines: list[CartLine]
+    + add_item(menu: Menu, item_id: str, quantity: int): None
+    + change_quantity(item_id: str, quantity: int): None
+    + remove_item(item_id: str): None
+    + clear(): None
+    + refresh(menu: Menu): None
+    + check_basket(minimum: Money): None
+    + subtotal(): Money
+    + total(fee: Money): Money
+  }
+  class CartLine <<dataclass>> {
+    - item: Item
+    - quantity: int
+    + __post_init__(): None
+    + set_quantity(quantity: int): None
+    + line_total(): Money
+  }
+  class District {
+    - name: str
+    - distances: dict[str, Decimal]
+    - same_district_km: Decimal
+    + distance_to(destination: str): Decimal
+    + delivery_fee_to(destination: str): Money
+  }
+  class Money <<frozen dataclass>> {
+    + amount: Decimal
+    + __add__(other: Money): Money
+    + __mul__(quantity: int): Money
+  }
+
+  class Order {
+    - order_id: int | None
+    - customer_id: int
+    - restaurant: RestaurantRef
+    - delivery_address: Address
+    - lines: list[OrderLine]
+    - delivery_fee: Money
+    - payment_method: Literal["CASH_ON_DELIVERY"]
+    - status: OrderStatus
+    - placed_at: datetime
+    - accepted_at: datetime | None
+    - prep_minutes: int | None
+    - reason: str | None
+    + {static} from_cart(customer: Customer, menu: Menu, fee: Money, at: datetime): Order
+    + subtotal(): Money
+    + total(): Money
+    + cancel(customer_id: int): None
+    + accept(prep_minutes: int, delivery: DeliveryGateway, clock: Clock): str | None
+    + reject(reason: str): None
+    + mark_ready(): None
+    + mark_picked_up(): None
+    + mark_delivered(): None
+    - require_status(expected: OrderStatus): None
+  }
+  class OrderLine <<frozen dataclass>> {
+    + item_id: str
+    + item_name: str
+    + unit_price: Money
+    + quantity: int
+    + line_total(): Money
+  }
+  enum OrderStatus {
+    PLACED
+    ACCEPTED
+    READY
+    PICKED_UP
+    DELIVERED
+    REJECTED
+    CANCELLED
+  }
+  class OrderView <<frozen dataclass>> {
+    + order: Order
+    + courier_id: str | None
+  }
+
+  class RestaurantRef <<frozen dataclass>> {
+    + restaurant_id: str
+    + name: str
+    + district: str
+  }
+  class Listing <<frozen dataclass>> {
+    + restaurant: RestaurantRef
+    + cuisine: str
+    + open: bool
+    + minimum_basket: Money
+  }
+  class Menu <<dataclass>> {
+    + listing: Listing
+    + categories: dict[str, list[Item]]
+    + require_item(item_id: str): Item
+  }
+  class Item <<frozen dataclass>> {
+    + item_id: str
+    + name: str
+    + price: Money
+    + available: bool
+  }
+
+  note left of Cart
+    **GRASP Creator / Information Expert**
+    Cart creates lines for one restaurant and
+    merges repeat items. CartLine enforces 1–20.
+    Cart checks the minimum on subtotal alone.
+  end note
+
+  note right of Order
+    **GRASP Information Expert / Creator**
+    Order copies names and prices and guards transitions.
+    For acceptance, check PLACED and 5–90 minutes,
+    then call assign before changing any field.
+    A null courier means waiting. A timeout skips the save.
+  end note
+
+  note left of District
+    **SOLID Single Responsibility (SRP)**
+    District applies BR-12 to the distances.
+    Delivery handles dispatch.
+  end note
+}
+
+package "domain  /  Protocols" as Protocols #F6FAF7 {
+  interface CustomerRepository <<interface>> {
+    + get(id: int): Customer
+    + find_by_email(email: str): Customer | None
+    + save(customer: Customer): Customer
+  }
+  interface OrderRepository <<interface>> {
+    + get(id: int): Order
+    + by_customer(id: int): list[Order]
+    + by_restaurant(id: str, status: OrderStatus | None): list[Order]
+    + insert_and_clear_cart(order: Order): Order
+    + save(order: Order, expected_status: OrderStatus): None
+  }
+  interface DistrictRepository <<interface>> {
+    + get(name: str): District
+  }
+  interface CatalogGateway <<interface>> {
+    + restaurants(cuisine: str | None, district: str | None): list[Listing]
+    + menu(restaurant_id: str): Menu
+    + is_open(restaurant_id: str, at: datetime): bool
+  }
+  interface DeliveryGateway <<interface>> {
+    + assign(order_id: int, restaurant_district: str): str | None
+    + courier_for(order_id: int): str | None
+  }
+  interface Clock <<interface>> {
+    + now(): datetime
+  }
+  class OrderStatusConflict <<exception>> {
+    + order_id: int
+    + expected_status: OrderStatus
+  }
+  class GatewayUnavailable <<exception>> {
+    + service: str
+  }
+}
+
+package "dal" as DAL #F3F6FA {
+  class SqliteCustomerRepository {
+    - db: sqlite3.Connection
+    + get(id: int): Customer
+    + find_by_email(email: str): Customer | None
+    + save(customer: Customer): Customer
+  }
+  class SqliteOrderRepository {
+    - db: sqlite3.Connection
+    + get(id: int): Order
+    + by_customer(id: int): list[Order]
+    + by_restaurant(id: str, status: OrderStatus | None): list[Order]
+    + insert_and_clear_cart(order: Order): Order
+    + save(order: Order, expected_status: OrderStatus): None
+  }
+  class SqliteDistrictRepository {
+    - db: sqlite3.Connection
+    + seed(path: Path): None
+    + get(name: str): District
+  }
+  class HttpCatalogClient {
+    - client: httpx.Client
+    - timeout: httpx.Timeout
+    + restaurants(cuisine: str | None, district: str | None): list[Listing]
+    + menu(restaurant_id: str): Menu
+    + is_open(restaurant_id: str, at: datetime): bool
+  }
+  class HttpDeliveryClient {
+    - client: httpx.Client
+    - timeout: httpx.Timeout
+    + assign(order_id: int, restaurant_district: str): str | None
+    + courier_for(order_id: int): str | None
+  }
+  class AppClock {
+    - start: datetime
+    - monotonic_start: float
+    + now(): datetime
+  }
+}
+
+OrderViewOut -[hidden]down- OrderRoutes
+CartOut -[hidden]down- AddItemIn
+MenuOut -[hidden]down- RegistrationIn
+ShoppingRoutes --> Shopping
+OrderRoutes --> OrderActions
+Shopping ..> Customer
+Shopping ..> District
+OrderActions ..> Order
+OrderActions ..> OrderView
+Customer "1" *-- "1" Cart
+Customer --> "1" Address
+Customer ..> Order : <<create>>
+Cart "1" *-- "0..*" CartLine
+CartLine --> "1" Item
+Cart ..> Menu
+Menu --> "1" Listing
+Menu --> "0..*" Item
+Listing --> "1" RestaurantRef
+Order "1" *-- "1..*" OrderLine
+Order --> "1" Address
+Order --> "1" RestaurantRef
+Order --> "1" OrderStatus
+OrderView --> "1" Order
+District ..> Money
+
+Shopping ..> CatalogGateway
+Order ..> DeliveryGateway
+
+' Align Protocols with their concrete adapters beneath the last domain value.
+RestaurantRef -[hidden]down- OrderRepository
+RestaurantRef -[hidden]down- CustomerRepository
+RestaurantRef -[hidden]down- Clock
+RestaurantRef -[hidden]down- DistrictRepository
+RestaurantRef -[hidden]down- CatalogGateway
+RestaurantRef -[hidden]down- DeliveryGateway
+RestaurantRef -[hidden]down- GatewayUnavailable
+RestaurantRef -[hidden]down- OrderStatusConflict
+
+CustomerRepository <|.. SqliteCustomerRepository
+OrderRepository <|.. SqliteOrderRepository
+DistrictRepository <|.. SqliteDistrictRepository
+CatalogGateway <|.. HttpCatalogClient
+DeliveryGateway <|.. HttpDeliveryClient
+Clock <|.. AppClock
+
+legend bottom
+  **GRASP Creator**   Customer supplies its address and cart. Order.from_cart creates frozen OrderLine values from the current menu.
+  **SOLID Dependency Inversion (DIP) / Protected Variations**   Each «interface» is a domain Protocol. Tests can inject fakes.
+  **High Cohesion**   SqliteOrderRepository assigns an increasing ID, writes the order and clears the cart in one transaction.
+  **BR-14**   OrderActions captures expected_status before the transition. OrderRepository.save updates only a matching order ID and status.
+  **Conflict**   If the update affects zero rows, the repository raises OrderStatusConflict. The API returns HTTP 409.
+  **Low Coupling**   Both HTTP clients return local types and raise GatewayUnavailable on timeout or connection failure.
+  **API**   Pydantic maps Python fields to camelCase JSON. The API maps GatewayUnavailable to HTTP 503.
+  **Clock**   main.py injects a clock starting at FOODFLOW_TIME or system time. Tests use a fixed clock.
+endlegend
+caption I2 → I3 · Typed Python values and domain Protocols replace Java references to shared menu, courier and storage objects.
+@enduml
