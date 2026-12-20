@@ -1,0 +1,245 @@
+@startuml
+title FoodFlow · Catalog (8001) · Python design class diagram (D4)
+
+hide circle
+hide empty members
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle folder
+skinparam ArrowColor #475569
+skinparam nodesep 24
+skinparam ranksep 36
+skinparam class {
+  BorderColor #48617C
+  BackgroundColor White
+  HeaderBackgroundColor #E4EFFB
+  FontColor #123856
+  AttributeFontSize 13
+}
+skinparam note {
+  BackgroundColor #FFF8DE
+  BorderColor #BA9447
+}
+skinparam package {
+  BorderColor #7188A1
+  FontColor #123856
+}
+
+package "api  /  Pydantic responses" as Responses #F1F6FC {
+  class ListingOut {
+    + restaurant_id: str
+    + name: str
+    + district: str
+    + cuisine: str
+    + open: bool
+    + minimum_basket: Decimal
+  }
+  class ItemOut {
+    + item_id: str
+    + name: str
+    + category: str
+    + price: Decimal
+    + available: bool
+  }
+  class MenuOut {
+    + restaurant: ListingOut
+    + categories: dict[str, list[ItemOut]]
+  }
+  class OpenOut {
+    + restaurant_id: str
+    + at: datetime
+    + open: bool
+  }
+  class OwnerOut {
+    + restaurant_id: str
+    + name: str
+  }
+  class ErrorOut {
+    + detail: str
+  }
+  ListingOut <-- MenuOut
+  ItemOut <-- MenuOut
+}
+
+package "api  /  FastAPI and Pydantic" as API #F1F6FC {
+  class RestaurantRoutes <<router>> {
+    - catalog: Catalog
+    + restaurants(cuisine: str | None, district: str | None): list[ListingOut]
+    + menu(id: str): MenuOut
+    + open(id: str, at: datetime | None): OpenOut
+  }
+  class OwnerRoutes <<router>> {
+    - catalog: Catalog
+    + login(body: OwnerLoginIn): OwnerOut
+    + add_item(id: str, owner_id: str, body: NewItemIn): ItemOut
+    + change_item(id: str, item_id: str, owner_id: str, body: ItemChangeIn): ItemOut
+  }
+  class OwnerLoginIn <<Pydantic>> {
+    + restaurant_id: str
+    + pin: str
+  }
+  class NewItemIn <<Pydantic>> {
+    + name: str
+    + category: str
+    + price: Decimal
+  }
+  class ItemChangeIn <<Pydantic>> {
+    + price: Decimal | None
+    + available: bool | None
+  }
+  OwnerRoutes .up.> OwnerLoginIn
+  OwnerRoutes .up.> NewItemIn
+  OwnerRoutes .up.> ItemChangeIn
+  RestaurantRoutes -[hidden]right- OwnerRoutes
+  note top of OwnerRoutes
+    **GRASP Controller**
+    Each router calls Catalog once.
+    The router reads owner_id from X-Restaurant-Id.
+    Catalog checks it against the restaurant in the path.
+  end note
+}
+
+package "domain  /  Plain Python" as Domain #F6FAF7 {
+  class Catalog <<Controller>> {
+    - restaurants: RestaurantRepository
+    - clock: Clock
+    + restaurants(cuisine: str | None, district: str | None): list[tuple[Restaurant, bool]]
+    + menu(id: str): tuple[Restaurant, bool]
+    + is_open(id: str, at: datetime | None): bool
+    + login(id: str, pin: str): Restaurant
+    + add_item(id: str, owner_id: str, name: str, category: str, price: Money): MenuItem
+    + change_item(id: str, owner_id: str, item_id: str, price: Money | None, available: bool | None): MenuItem
+    - for_owner(id: str, owner_id: str): Restaurant
+  }
+
+  class Restaurant <<dataclass>> {
+    - restaurant_id: str
+    - name: str
+    - cuisine: str
+    - district: str
+    - minimum_basket: Money
+    - owner_pin: str
+    - opening_hours: OpeningHours
+    - menu: list[MenuItem]
+    + __post_init__(): None
+    + matches(cuisine: str | None, district: str | None): bool
+    + is_open(at: datetime): bool
+    + check_pin(pin: str): bool
+    + items_by_category(): dict[str, list[MenuItem]]
+    + item(item_id: str): MenuItem
+    + add_item(name: str, category: str, price: Money): MenuItem
+    - next_item_id(): str
+  }
+  class MenuItem <<dataclass>> {
+    - item_id: str
+    - name: str
+    - category: str
+    - price: Money
+    - available: bool
+    + __post_init__(): None
+    + change_price(price: Money): None
+    + set_available(available: bool): None
+  }
+  class OpeningHours <<frozen dataclass>> {
+    + schedule: dict[calendar.Day, TimeRange]
+    + is_open(at: datetime): bool
+  }
+  class TimeRange <<frozen dataclass>> {
+    + start: time
+    + end: time
+    + __post_init__(): None
+    + runs_past_midnight(): bool
+    + covers_on_start_day(at: time): bool
+    + covers_on_next_day(at: time): bool
+  }
+  class Money <<frozen dataclass>> {
+    + amount: Decimal
+    + __post_init__(): None
+  }
+
+  note left of Restaurant
+    **GRASP Information Expert / Creator**
+    Restaurant knows its PIN, filters and menu.
+    It creates MenuItems with the next free ID.
+    Only the owner's restaurant is changed.
+  end note
+
+  note left of TimeRange
+    **GRASP Information Expert**
+    OpeningHours and TimeRange know the schedule, so they answer
+    "is it open?". A missing day is closed.
+    A range ending before its start runs past midnight
+    and is checked against the previous day.
+  end note
+
+  note right of MenuItem
+    **SOLID Single Responsibility (SRP)**
+    MenuItem enforces price > 0 and holds the live
+    price and availability (BR-17). Ordering copies
+    them into order lines at placement.
+  end note
+}
+
+package "domain  /  Protocols" as Protocols #F6FAF7 {
+  interface RestaurantRepository <<interface>> {
+    + all(): list[Restaurant]
+    + get(id: str): Restaurant
+    + save(restaurant: Restaurant): None
+  }
+  interface Clock <<interface>> {
+    + now(): datetime
+  }
+  class NotFound <<exception>> {
+    + what: str
+  }
+  class LoginRefused <<exception>> {
+  }
+}
+
+package "dal" as DAL #F3F6FA {
+  class SqliteRestaurantRepository {
+    - db: sqlite3.Connection
+    + seed(path: Path): None
+    + all(): list[Restaurant]
+    + get(id: str): Restaurant
+    + save(restaurant: Restaurant): None
+  }
+  class AppClock {
+    - start: datetime
+    - monotonic_start: float
+    + now(): datetime
+  }
+}
+
+MenuOut -[hidden]down- RestaurantRoutes
+OwnerOut -[hidden]down- OwnerLoginIn
+RestaurantRoutes --> Catalog
+OwnerRoutes --> Catalog
+Catalog ..> Restaurant
+Restaurant "1" *-- "0..*" MenuItem
+Restaurant *-- "1" OpeningHours
+Restaurant --> "1" Money
+Restaurant ..> MenuItem : <<create>>
+OpeningHours "1" *-- "0..7" TimeRange
+MenuItem --> "1" Money
+
+' Align Protocols with their concrete adapters beneath the last domain value.
+Money -[hidden]down- RestaurantRepository
+Money -[hidden]down- Clock
+Money -[hidden]down- NotFound
+Money -[hidden]down- LoginRefused
+
+RestaurantRepository <|.. SqliteRestaurantRepository
+Clock <|.. AppClock
+
+legend bottom
+  **GRASP Creator**   Restaurant contains MenuItems, so add_item creates them with the next free ID such as R01-07.
+  **SOLID Dependency Inversion (DIP) / Protected Variations**   Each «interface» is a domain Protocol. Tests can inject a fake repository and a fixed clock.
+  **High Cohesion**   Opening hours, menu edits and owner login stay in one service, so browsing and checkout get one answer (BR-10, BR-17).
+  **Persistence**   SqliteRestaurantRepository seeds from restaurants.json on first start and saves a restaurant with its menu in one transaction.
+  **Low Coupling**   Catalog calls no other service. Ordering reads it only through its CatalogGateway.
+  **API**   Pydantic maps Python fields to camelCase JSON. ValueError maps to HTTP 400, LoginRefused to 401 and NotFound to 404.
+  **Clock**   main.py injects a clock starting at FOODFLOW_TIME or system time. Tests use a fixed clock.
+endlegend
+caption I2 → I3 · Typed Python values and domain Protocols replace the static Java repository and the flat delivery fee.
+@enduml
