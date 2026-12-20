@@ -126,12 +126,12 @@ package "api  /  FastAPI and Pydantic" as API #F1F6FC {
   class ShoppingRoutes <<router>> {
     - shopping: Shopping
     + register(body: RegistrationIn): CustomerOut
-    + login(email: str): CustomerOut
+    + login(body: LoginIn): CustomerOut
     + restaurants(id: int, cuisine: str | None, district: str | None): list[RestaurantOut]
     + menu(id: int, restaurant_id: str): MenuOut
     + cart(id: int): CartOut
     + add_item(id: int, body: AddItemIn): CartOut
-    + change_quantity(id: int, item_id: str, quantity: int): None
+    + change_quantity(id: int, item_id: str, body: QuantityIn): None
     + remove_item(id: int, item_id: str): None
     + clear_cart(id: int): None
     + place_order(id: int): ReceiptOut
@@ -139,10 +139,10 @@ package "api  /  FastAPI and Pydantic" as API #F1F6FC {
   class OrderRoutes <<router>> {
     - orders: OrderActions
     + history(id: int): list[OrderViewOut]
-    + cancel(id: int, customer_id: int): StatusOut
+    + cancel(id: int, body: CancelIn): StatusOut
     + restaurant_orders(id: str, owner_id: str, status: OrderStatus | None): list[OrderViewOut]
-    + accept(id: int, owner_id: str, prep_minutes: int): AcceptanceOut
-    + reject(id: int, owner_id: str, reason: str): StatusOut
+    + accept(id: int, owner_id: str, body: AcceptIn): AcceptanceOut
+    + reject(id: int, owner_id: str, body: RejectIn): StatusOut
     + ready(id: int, owner_id: str): StatusOut
     + job(id: int): JobOut
     + picked_up(id: int): StatusOut
@@ -153,6 +153,9 @@ package "api  /  FastAPI and Pydantic" as API #F1F6FC {
     + email: str
     + address: AddressIn
   }
+  class LoginIn <<Pydantic>> {
+    + email: str
+  }
   class AddressIn <<Pydantic>> {
     + district: str
     + street: str
@@ -162,15 +165,32 @@ package "api  /  FastAPI and Pydantic" as API #F1F6FC {
     + item_id: str
     + quantity: int
   }
+  class QuantityIn <<Pydantic>> {
+    + quantity: int
+  }
+  class CancelIn <<Pydantic>> {
+    + customer_id: int
+  }
+  class AcceptIn <<Pydantic>> {
+    + prep_minutes: int
+  }
+  class RejectIn <<Pydantic>> {
+    + reason: str
+  }
   ShoppingRoutes .up.> RegistrationIn
+  ShoppingRoutes .up.> LoginIn
   ShoppingRoutes .up.> AddItemIn
+  ShoppingRoutes .up.> QuantityIn
+  OrderRoutes .up.> CancelIn
+  OrderRoutes .up.> AcceptIn
+  OrderRoutes .up.> RejectIn
   RegistrationIn *-right- AddressIn
   ShoppingRoutes -[hidden]right- OrderRoutes
   note top of OrderRoutes
     **GRASP Controller**
     Each router calls Shopping or OrderActions once.
-    OrderActions checks the restaurant ID from
-    the owner header against the order.
+    The router reads owner_id from X-Restaurant-Id.
+    OrderActions checks it against the order.
   end note
 }
 
@@ -338,7 +358,7 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
     Order copies names and prices and guards transitions.
     For acceptance, check PLACED and 5–90 minutes,
     then call assign before changing any field.
-    A null courier means waiting. A failure leaves PLACED.
+    A null courier means waiting. A timeout skips the save.
   end note
 
   note left of District
@@ -359,7 +379,7 @@ package "domain  /  Protocols" as Protocols #F6FAF7 {
     + by_customer(id: int): list[Order]
     + by_restaurant(id: str, status: OrderStatus | None): list[Order]
     + insert_and_clear_cart(order: Order): Order
-    + save(order: Order): None
+    + save(order: Order, expected_status: OrderStatus): None
   }
   interface DistrictRepository <<interface>> {
     + get(name: str): District
@@ -375,6 +395,10 @@ package "domain  /  Protocols" as Protocols #F6FAF7 {
   }
   interface Clock <<interface>> {
     + now(): datetime
+  }
+  class OrderStatusConflict <<exception>> {
+    + order_id: int
+    + expected_status: OrderStatus
   }
   class GatewayUnavailable <<exception>> {
     + service: str
@@ -394,7 +418,7 @@ package "dal" as DAL #F3F6FA {
     + by_customer(id: int): list[Order]
     + by_restaurant(id: str, status: OrderStatus | None): list[Order]
     + insert_and_clear_cart(order: Order): Order
-    + save(order: Order): None
+    + save(order: Order, expected_status: OrderStatus): None
   }
   class SqliteDistrictRepository {
     - db: sqlite3.Connection
@@ -457,6 +481,7 @@ RestaurantRef -[hidden]down- DistrictRepository
 RestaurantRef -[hidden]down- CatalogGateway
 RestaurantRef -[hidden]down- DeliveryGateway
 RestaurantRef -[hidden]down- GatewayUnavailable
+RestaurantRef -[hidden]down- OrderStatusConflict
 
 CustomerRepository <|.. SqliteCustomerRepository
 OrderRepository <|.. SqliteOrderRepository
@@ -469,6 +494,8 @@ legend bottom
   **GRASP Creator**   Customer supplies its address and cart. Order.from_cart creates frozen OrderLine values from the current menu.
   **SOLID Dependency Inversion (DIP) / Protected Variations**   Each «interface» is a domain Protocol. Tests can inject fakes.
   **High Cohesion**   SqliteOrderRepository assigns an increasing ID, writes the order and clears the cart in one transaction.
+  **BR-14**   OrderActions captures expected_status before the transition. OrderRepository.save updates only a matching order ID and status.
+  **Conflict**   If the update affects zero rows, the repository raises OrderStatusConflict. The API returns HTTP 409.
   **Low Coupling**   Both HTTP clients return local types and raise GatewayUnavailable on timeout or connection failure.
   **API**   Pydantic maps Python fields to camelCase JSON. The API maps GatewayUnavailable to HTTP 503.
   **Clock**   main.py injects a clock starting at FOODFLOW_TIME or system time. Tests use a fixed clock.

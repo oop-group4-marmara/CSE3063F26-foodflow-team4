@@ -6,7 +6,7 @@
 
 ## How to read the tables
 
-- Send UTF-8 JSON. Braces in the request column list required body fields. A dash means no body. Names in the success column refer to the [JSON fields](#json-fields) below.
+- Send UTF-8 JSON. Each `In` type is a Pydantic request body. Braces list the required JSON fields, including single-field bodies. A dash means no body. Names in the success column refer to the [JSON fields](#json-fields) below.
 - In a customer path, `{id}` is the positive integer `customerId` returned on registration or lookup. E-mail remains the unique, case-insensitive identity. In restaurant and order paths, `{id}` is a restaurant ID such as `R01` or a positive integer order number respectively.
 - The client uses the restaurant ID returned by Catalog's owner PIN login. It sends that ID as `X-Restaurant-Id` on **all owner requests**. Ordering checks that scope against the path or stored order. The header identifies the restaurant in the trusted console flow. Catalog alone verifies the PIN.
 - A refusal returns `{"detail":"…"}` with one actionable message. **400** covers malformed input on every route (including FastAPI validation errors), **404** a missing or out-of-scope resource, **409** a conflict with current state and **503** an unavailable dependency. The tables identify specific failures. Refusals leave local state unchanged.
@@ -16,8 +16,8 @@
 
 | Method | Path | Request | Success | Errors |
 | --- | --- | --- | --- | --- |
-| POST | `/customers` | `{name, email, address}` | 201 `Customer` | 400 invalid name, e-mail or address, 409 duplicate e-mail |
-| POST | `/customers/login` | `{email}` | 200 existing `Customer` | 400 invalid e-mail, 404 unknown customer |
+| POST | `/customers` | `RegistrationIn` `{name, email, address}` | 201 `Customer` | 400 invalid name, e-mail or address, 409 duplicate e-mail |
+| POST | `/customers/login` | `LoginIn` `{email}` | 200 existing `Customer` | 400 invalid e-mail, 404 unknown customer |
 | GET | `/customers/{id}/restaurants` | Optional query `cuisine`, `district` | 200 `Restaurant[]` with fees, possibly `[]` | 400 invalid filter, 404 customer, 503 Catalog |
 | GET | `/customers/{id}/restaurants/{restaurantId}/menu` | — | 200 `Menu` grouped by category | 400 invalid ID, 404 customer or restaurant, 503 Catalog |
 
@@ -28,13 +28,13 @@ Trim and lowercase e-mail before lookup or registration. Validate name, e-mail (
 | Method | Path | Request | Success | Errors |
 | --- | --- | --- | --- | --- |
 | GET | `/customers/{id}/cart` | — | 200 `Cart` at current prices | 400 invalid ID, 404 customer or missing menu data, 503 Catalog for a non-empty cart |
-| POST | `/customers/{id}/cart/items` | `{restaurantId, itemId, quantity}` | 200 updated `Cart` | 400 quantity, 404 customer, restaurant or item, 409 closed, unavailable or different restaurant, 503 Catalog |
-| PATCH | `/customers/{id}/cart/items/{itemId}` | `{quantity}` replaces the quantity | 204 | 400 quantity, 404 customer or line |
+| POST | `/customers/{id}/cart/items` | `AddItemIn` `{restaurantId, itemId, quantity}` | 200 updated `Cart` | 400 quantity, 404 customer, restaurant or item, 409 closed, unavailable or different restaurant, 503 Catalog |
+| PATCH | `/customers/{id}/cart/items/{itemId}` | `QuantityIn` `{quantity}` sets the new count | 204 | 400 quantity, 404 customer or line |
 | DELETE | `/customers/{id}/cart/items/{itemId}` | — | 204 removes the line | 400 invalid ID, 404 customer or line |
 | DELETE | `/customers/{id}/cart` | — | 204 empties the cart | 400 invalid ID, 404 customer |
 | POST | `/customers/{id}/orders` | — | 201 `Receipt` with status `PLACED` | 400 invalid ID, 404 customer, restaurant or item, 409 empty cart, missing address, closed, unavailable or below minimum, 503 Catalog |
 | GET | `/customers/{id}/orders` | — | 200 `OrderView[]` in ascending order number | 400 invalid ID, 404 customer, 503 Delivery if a lookup is needed |
-| POST | `/orders/{id}/cancel` | `{customerId}` | 200 `Status` · `CANCELLED` | 400 invalid ID, 404 outside customer's orders, 409 no longer `PLACED` |
+| POST | `/orders/{id}/cancel` | `CancelIn` `{customerId}` | 200 `Status` · `CANCELLED` | 400 invalid ID, 404 outside customer's orders, 409 no longer `PLACED` |
 
 **Cart (F-6–F-10, F-18, BR-1–BR-3, BR-5).** A cart holds items from one restaurant. On add, `Shopping.open_menu` checks with Catalog that the restaurant is open and fetches its menu. `Cart.add_item` requires an available item and merges repeats into one line. Both the submitted quantity and the resulting line quantity must be integers from 1 to 20. A quantity edit changes only the count. Viewing a non-empty cart refreshes prices and shows unavailable items. Removing the last line releases the restaurant. An empty cart has no restaurant, no lines and zero amounts. A customer can remove an unavailable item even while Catalog is offline.
 
@@ -50,8 +50,8 @@ Trim and lowercase e-mail before lookup or registration. Validate name, e-mail (
 | Method | Path | Request | Success | Errors |
 | --- | --- | --- | --- | --- |
 | GET | `/restaurants/{id}/orders?status=PLACED` | Owner header. Optional `status` filters by one order state | 200 `OrderView[]`, possibly `[]` | 400 invalid status or header, 404 scope mismatch, 503 Delivery only for orders that reached acceptance |
-| POST | `/orders/{id}/accept` | Owner header and `{prepMinutes}` | 200 `Acceptance` · `ACCEPTED` | 400 invalid minutes (must be 5–90), 404 order, 409 not `PLACED`, 503 Delivery |
-| POST | `/orders/{id}/reject` | Owner header and `{reason}` | 200 `Status` · `REJECTED` | 400 blank reason, 404 order, 409 not `PLACED` |
+| POST | `/orders/{id}/accept` | Owner header and `AcceptIn` `{prepMinutes}` | 200 `Acceptance` · `ACCEPTED` | 400 invalid minutes (must be 5–90), 404 order, 409 no longer `PLACED` at validation or save, 503 Delivery |
+| POST | `/orders/{id}/reject` | Owner header and `RejectIn` `{reason}` | 200 `Status` · `REJECTED` | 400 blank reason, 404 order, 409 not `PLACED` |
 | POST | `/orders/{id}/ready` | Owner header | 200 `Status` · `READY` | 400 invalid header or ID, 404 order, 409 not `ACCEPTED` |
 | GET | `/orders/{id}/job` | Delivery only | 200 `Job` from the stored order | 400 invalid ID, 404 order |
 | POST | `/orders/{id}/picked-up` | Delivery only | 200 `Status` · `PICKED_UP` | 400 invalid ID, 404 order, 409 not `READY` |
@@ -96,9 +96,13 @@ The domain owns the [gateway Protocols](../diagrams/dcd-ordering.puml). `main.py
 | `DeliveryGateway.assign` | POST `/assignments` with `{orderId, restaurantDistrict}` | `{"courierId":"C01"}` or `{"courierId":null}` for a queued order |
 | `DeliveryGateway.courier_for` | GET `/assignments/{orderId}` | `{courierId}` from Delivery's assignment history, including jobs completed or assigned after a wait |
 
-**Accept order.** `OrderActions.accept` checks the owner's restaurant. `Order.accept` checks `PLACED` and the 5–90 minute range before calling `DeliveryGateway.assign` with the stored restaurant district. An assignment or a queue entry lets the order record `ACCEPTED`, `acceptedAt` and `prepMinutes`. `OrderActions` then calls `OrderRepository.save`. The response includes the courier ID or null.
+**Accept order.** `OrderActions.accept` checks the owner's restaurant. `Order.accept` checks `PLACED` and the 5–90 minute range before calling `DeliveryGateway.assign` with the stored restaurant district. After an assignment or queue entry, `OrderActions` calls `OrderRepository.save(order, expected_status=OrderStatus.PLACED)`. Only a successful save of `ACCEPTED`, `acceptedAt` and `prepMinutes` returns 200 with the courier ID or null.
 
-**Unavailable service.** A timeout or connection failure raises `GatewayUnavailable`. The API returns 503 without saving local changes. For example, when Delivery is down during acceptance, return `{"detail":"Delivery is unavailable. The order is still PLACED. Please retry."}`. A retry uses the same order number so Delivery can return an existing job or queue entry if its reply was lost. A Catalog outage during checkout leaves the cart intact and creates no order.
+**Concurrent status changes (BR-14).** For every transition, `OrderActions` captures the original status before changing the order or calling Delivery. `SqliteOrderRepository.save` checks that status in the same update that writes the new state (`WHERE order_number = ? AND status = ?`). If no row matches, it rolls back and raises `OrderStatusConflict`. The API returns 409 and discards the stale result.
+
+For example, if a customer cancels while acceptance waits for Delivery, the stored status is now `CANCELLED`. The late acceptance matches no `PLACED` row. It cannot overwrite the cancellation or save preparation details. The owner receives `{"detail":"Order status changed. Refresh the order."}`.
+
+**Unavailable service.** A timeout or connection failure raises `GatewayUnavailable`. The API returns 503 without saving local changes. For example, when Delivery is down during acceptance, return `{"detail":"Delivery is unavailable. Refresh the order and retry if it is still PLACED."}`. A retry uses the same order number so Delivery can return an existing job or queue entry if its reply was lost. A Catalog outage during checkout leaves the cart intact and creates no order.
 
 **Order lists (F-15, F-31).** Filter locally first. Only orders with an acceptance time need a courier lookup. A null courier then means waiting. For `PLACED`, `REJECTED` and `CANCELLED`, return null without calling Delivery. The owner's `PLACED` list therefore works during a Delivery outage.
 
