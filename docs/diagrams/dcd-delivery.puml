@@ -1,0 +1,407 @@
+@startuml
+title FoodFlow · Delivery (8003) · Python design class diagram (D4)
+
+hide circle
+hide empty members
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam packageStyle folder
+skinparam ArrowColor #475569
+skinparam nodesep 24
+skinparam ranksep 36
+skinparam class {
+  BorderColor #48617C
+  BackgroundColor White
+  HeaderBackgroundColor #E4EFFB
+  FontColor #123856
+  AttributeFontSize 13
+}
+skinparam note {
+  BackgroundColor #FFF8DE
+  BorderColor #BA9447
+}
+skinparam package {
+  BorderColor #7188A1
+  FontColor #123856
+}
+
+package "api  /  Pydantic responses" as Responses #F1F6FC {
+  class AddressOut {
+    + district: str
+    + street: str
+  }
+  class RestaurantRefOut {
+    + restaurant_id: str
+    + name: str
+    + district: str
+  }
+  class OrderInfoOut {
+    + restaurant: RestaurantRefOut
+    + delivery_address: AddressOut
+    + {static} from_domain(info: OrderInfo): OrderInfoOut
+  }
+  class CourierOut {
+    + courier_id: str
+    + name: str
+    + online: bool
+    + district: str
+    + current_order_id: int | None
+    + {static} from_domain(courier: Courier): CourierOut
+  }
+  class JobOut {
+    + order_id: int
+    + courier_id: str
+    + restaurant_district: str
+    + status: JobStatus
+    + assigned_at: datetime
+    + picked_up_at: datetime | None
+    + delivered_at: datetime | None
+    + {static} from_domain(job: Job): JobOut
+  }
+  class JobViewOut {
+    + order: OrderInfoOut | None
+    + {static} from_domain(view: JobView): JobViewOut
+  }
+  class CurrentJobOut {
+    + job: JobViewOut | None
+  }
+  class AssignmentOut {
+    + order_id: int
+    + courier_id: str | None
+    + {static} from_domain(result: AssignmentResult): AssignmentOut
+  }
+  class ErrorOut {
+    + detail: str
+  }
+  JobOut <|-- JobViewOut
+  CurrentJobOut --> JobViewOut
+  JobViewOut --> OrderInfoOut
+  OrderInfoOut --> RestaurantRefOut
+  OrderInfoOut --> AddressOut
+}
+
+package "api  /  FastAPI and Pydantic" as API #F1F6FC {
+  class CourierRoutes <<router>> {
+    - desk: DeliveryDesk
+    + login(body: LoginIn): CourierOut
+    + go_online(id: str): CourierOut
+    + go_offline(id: str): CourierOut
+    + current_job(id: str): CurrentJobOut
+    + pick_up(id: str, order_id: int): JobOut
+    + deliver(id: str, order_id: int): JobOut
+  }
+  class AssignmentRoutes <<router>> {
+    - desk: DeliveryDesk
+    + create(body: AssignmentIn): AssignmentOut
+    + get(order_id: int): AssignmentOut
+    + withdraw(order_id: int): None
+  }
+  class LoginIn <<Pydantic>> {
+    + courier_id: str
+    + pin: str
+  }
+  class AssignmentIn <<Pydantic>> {
+    + order_id: int
+    + restaurant_district: str
+  }
+  class ErrorMapper <<Pure Fabrication>> {
+    + {static} status_for(exc: DeliveryError): int
+    + {static} handle(request: Request, exc: DeliveryError): JSONResponse
+    + {static} handle_validation(request: Request, exc: RequestValidationError): JSONResponse
+  }
+  CourierRoutes .up.> LoginIn
+  AssignmentRoutes .up.> AssignmentIn
+  CourierRoutes -[hidden]right- AssignmentRoutes
+  note top of CourierRoutes
+    **GRASP Controller**
+    Each router calls DeliveryDesk once.
+    The router parses the request and maps the result.
+    It holds no rule and never sees SQL or httpx.
+  end note
+}
+
+package "domain  /  Plain Python" as Domain #F6FAF7 {
+  class DeliveryDesk <<Controller>> {
+    - uow_factory: Callable[[], UnitOfWork]
+    - ordering: OrderingGateway
+    - dispatcher: Dispatcher
+    - districts: DistrictMap
+    - clock: Clock
+    + login(id: str, pin: str): Courier
+    + go_online(id: str): Courier
+    + go_offline(id: str): Courier
+    + current_job(id: str): JobView | None
+    + assign(order_id: int, restaurant_district: str): AssignmentResult
+    + assignment_for(order_id: int): AssignmentResult
+    + withdraw(order_id: int): None
+    + pick_up(id: str, order_id: int): Job
+    + deliver(id: str, order_id: int): Job
+    - offer_waiting_order(uow: UnitOfWork, courier: Courier): Job | None
+    - require_courier(uow: UnitOfWork, id: str): Courier
+    - require_own_job(uow: UnitOfWork, courier: Courier, order_id: int): Job
+  }
+  class Dispatcher {
+    - districts: DistrictMap
+    + choose_courier(candidates: list[Courier], restaurant_district: str): Courier | None
+    + choose_waiting(queue: list[WaitingEntry]): WaitingEntry | None
+  }
+  class DistrictMap {
+    - distances: dict[frozenset[str], Decimal]
+    - same_district_km: Decimal
+    + knows(district: str): bool
+    + distance_km(a: str, b: str): Decimal
+  }
+
+  class Courier <<dataclass>> {
+    - courier_id: str
+    - name: str
+    - pin: str
+    - district: str
+    - online: bool
+    - current_order_id: int | None
+    + is_available: bool  <<property>>
+    + has_job: bool  <<property>>
+    + verify_pin(pin: str): bool
+    + go_online(): None
+    + go_offline(): None
+    + take_job(order_id: int): None
+    + finish_job(order_id: int, delivery_district: str): None
+    + release_job(order_id: int): None
+  }
+  class Job <<dataclass>> {
+    - order_id: int
+    - courier_id: str
+    - restaurant_district: str
+    - status: JobStatus
+    - assigned_at: datetime
+    - picked_up_at: datetime | None
+    - delivered_at: datetime | None
+    + belongs_to(courier_id: str): bool
+    + pick_up(at: datetime): None
+    + deliver(at: datetime): None
+    + ensure_withdrawable(): None
+  }
+  enum JobStatus {
+    ASSIGNED
+    PICKED_UP
+    DELIVERED
+  }
+  class WaitingEntry <<frozen dataclass>> {
+    + order_id: int
+    + restaurant_district: str
+    + queued_at: datetime
+  }
+  class AssignmentResult <<frozen dataclass>> {
+    + order_id: int
+    + courier_id: str | None
+    + is_waiting: bool  <<property>>
+  }
+  class OrderInfo <<frozen dataclass>> {
+    + restaurant_id: str
+    + restaurant_name: str
+    + restaurant_district: str
+    + delivery_district: str
+    + delivery_street: str
+  }
+  class JobView <<frozen dataclass>> {
+    + job: Job
+    + order: OrderInfo | None
+  }
+
+  note left of Courier
+    **GRASP Information Expert (BR-16)**
+    Courier knows if it is free (online, no job).
+    It refuses a second job and going offline with one.
+    It owns its current district. finish_job sets the
+    delivery district (BR-15).
+  end note
+
+  note right of Dispatcher
+    **GRASP Information Expert / Pure Fabrication (BR-15)**
+    Needs couriers and distances, belongs to neither.
+    choose_courier: nearest current district, tie goes
+    to the lowest courier ID. choose_waiting: oldest first.
+  end note
+
+  note left of Job
+    **GRASP Information Expert**
+    Job owns the transitions
+    ASSIGNED, PICKED_UP, DELIVERED.
+  end note
+}
+
+package "domain  /  Protocols" as Protocols #F6FAF7 {
+  interface OrderingGateway <<interface>> {
+    + mark_picked_up(order_id: int): None
+    + mark_delivered(order_id: int): str
+    + job_details(order_id: int): OrderInfo
+  }
+  interface Clock <<interface>> {
+    + now(): datetime
+  }
+  interface UnitOfWork <<interface>> {
+    + couriers: CourierRepository
+    + jobs: JobRepository
+    + waiting: WaitingQueueRepository
+    + __enter__(): UnitOfWork
+    + __exit__(*exc_info: object): None
+    + commit(): None
+    + rollback(): None
+  }
+  interface CourierRepository <<interface>> {
+    + add(courier: Courier): None
+    + get(id: str): Courier | None
+    + find_available(): list[Courier]
+    + save(courier: Courier): None
+  }
+  interface JobRepository <<interface>> {
+    + add(job: Job): None
+    + get_by_order(order_id: int): Job | None
+    + get_active_for_courier(id: str): Job | None
+    + save(job: Job, expected_status: JobStatus): None
+    + delete(order_id: int): None
+  }
+  interface WaitingQueueRepository <<interface>> {
+    + enqueue(entry: WaitingEntry): None
+    + list_oldest_first(): list[WaitingEntry]
+    + contains(order_id: int): bool
+    + remove(order_id: int): None
+  }
+  interface DistrictRepository <<interface>> {
+    + load_map(): DistrictMap
+  }
+
+  class DeliveryError <<exception>> {
+    + message: str
+  }
+  class InvalidRequest <<exception>>
+  class NotFound <<exception>>
+  class Conflict <<exception>>
+  class JobStatusConflict <<exception>> {
+    + order_id: int
+    + expected_status: JobStatus
+  }
+  class GatewayRefused <<exception>> {
+    + service: str
+  }
+  class GatewayUnavailable <<exception>> {
+    + service: str
+  }
+  DeliveryError <|-- InvalidRequest
+  DeliveryError <|-- NotFound
+  DeliveryError <|-- Conflict
+  DeliveryError <|-- GatewayUnavailable
+  Conflict <|-- JobStatusConflict
+  Conflict <|-- GatewayRefused
+}
+
+package "dal" as DAL #F3F6FA {
+  class SqliteUnitOfWork {
+    - db_path: str
+    - db: sqlite3.Connection | None
+    + couriers: SqliteCourierRepository
+    + jobs: SqliteJobRepository
+    + waiting: SqliteWaitingQueueRepository
+    + create_schema(): None
+    + __enter__(): SqliteUnitOfWork
+    + __exit__(*exc_info: object): None
+    + commit(): None
+    + rollback(): None
+  }
+  class SqliteCourierRepository {
+    - db: sqlite3.Connection
+    + seed(path: Path): None
+    + add(courier: Courier): None
+    + get(id: str): Courier | None
+    + find_available(): list[Courier]
+    + save(courier: Courier): None
+  }
+  class SqliteJobRepository {
+    - db: sqlite3.Connection
+    + add(job: Job): None
+    + get_by_order(order_id: int): Job | None
+    + get_active_for_courier(id: str): Job | None
+    + save(job: Job, expected_status: JobStatus): None
+    + delete(order_id: int): None
+  }
+  class SqliteWaitingQueueRepository {
+    - db: sqlite3.Connection
+    + enqueue(entry: WaitingEntry): None
+    + list_oldest_first(): list[WaitingEntry]
+    + contains(order_id: int): bool
+    + remove(order_id: int): None
+  }
+  class SqliteDistrictRepository {
+    - db: sqlite3.Connection
+    + seed(path: Path): None
+    + load_map(): DistrictMap
+  }
+  class HttpOrderingClient {
+    - client: httpx.Client
+    - timeout: httpx.Timeout
+    + mark_picked_up(order_id: int): None
+    + mark_delivered(order_id: int): str
+    + job_details(order_id: int): OrderInfo
+  }
+  class AppClock {
+    - start: datetime
+    - monotonic_start: float
+    + now(): datetime
+  }
+}
+
+JobViewOut -[hidden]down- CourierRoutes
+AssignmentOut -[hidden]down- AssignmentRoutes
+CourierRoutes --> DeliveryDesk
+AssignmentRoutes --> DeliveryDesk
+DeliveryDesk --> Dispatcher
+Dispatcher --> DistrictMap
+DeliveryDesk ..> Courier
+DeliveryDesk ..> Job : <<create>>
+DeliveryDesk ..> WaitingEntry : <<create>>
+DeliveryDesk ..> AssignmentResult
+DeliveryDesk ..> JobView
+DeliveryDesk ..> OrderingGateway
+DeliveryDesk ..> UnitOfWork
+Dispatcher ..> Courier
+Dispatcher ..> WaitingEntry
+Job --> "1" JobStatus
+JobView --> "1" Job
+JobView --> "0..1" OrderInfo
+UnitOfWork --> "1" CourierRepository
+UnitOfWork --> "1" JobRepository
+UnitOfWork --> "1" WaitingQueueRepository
+
+' Align Protocols with their concrete adapters beneath the last domain value.
+JobView -[hidden]down- OrderingGateway
+JobView -[hidden]down- Clock
+JobView -[hidden]down- UnitOfWork
+JobView -[hidden]down- CourierRepository
+JobView -[hidden]down- JobRepository
+JobView -[hidden]down- WaitingQueueRepository
+JobView -[hidden]down- DistrictRepository
+JobView -[hidden]down- DeliveryError
+
+OrderingGateway <|.. HttpOrderingClient
+Clock <|.. AppClock
+UnitOfWork <|.. SqliteUnitOfWork
+CourierRepository <|.. SqliteCourierRepository
+JobRepository <|.. SqliteJobRepository
+WaitingQueueRepository <|.. SqliteWaitingQueueRepository
+DistrictRepository <|.. SqliteDistrictRepository
+SqliteUnitOfWork *-- SqliteCourierRepository
+SqliteUnitOfWork *-- SqliteJobRepository
+SqliteUnitOfWork *-- SqliteWaitingQueueRepository
+
+legend bottom
+  **GRASP Controller / Creator**   DeliveryDesk is the one controller of the service. It creates Job and WaitingEntry from the data it holds.
+  **SOLID Dependency Inversion (DIP) / Protected Variations**   Each «interface» is a domain Protocol. Tests inject FakeOrderingGateway and a fixed clock.
+  **Never half-save**   Pick-up and delivery check Courier and Job first, call Ordering outside any transaction, then commit once in a UnitOfWork.
+  **BR-16 race**   DeliveryDesk captures expected_status before calling Ordering. JobRepository.save updates only a matching order ID and status, else it raises JobStatusConflict.
+  **Interface Segregation (ISP)**   OrderingGateway has the three calls Delivery needs. Three small repository Protocols replace one large one.
+  **Low Coupling**   HttpOrderingClient returns local types. It raises GatewayUnavailable on timeout and GatewayRefused on a 404 or 409.
+  **API**   ErrorMapper maps InvalidRequest to 400, NotFound to 404, Conflict to 409 and GatewayUnavailable to 503. Pydantic models are for the API only.
+  **Clock / main.py**   main.py is the composition root. It injects an AppClock starting at FOODFLOW_TIME or system time and applies BEGIN IMMEDIATE in every UnitOfWork.
+endlegend
+caption I3 · New service. Delivery asks Ordering over HTTP through a domain Protocol and keeps couriers, jobs and the waiting queue in its own SQLite file.
+@enduml
