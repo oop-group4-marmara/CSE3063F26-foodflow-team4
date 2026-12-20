@@ -1,90 +1,167 @@
 @startuml
-title Process Order - Accept Order
+title FoodFlow · Accept order and assign a courier (Iteration 3, D5)
+skinparam shadowing false
+skinparam BoxPadding 6
+skinparam sequenceMessageAlign center
+skinparam sequence {
+    ArrowColor #334155
+    LifeLineBorderColor #94A3B8
+    LifeLineBackgroundColor #FFFFFF
+    ParticipantBorderColor #48617C
+    ParticipantBackgroundColor #FFFFFF
+    ParticipantFontColor #123856
+    ParticipantFontSize 13
+    ArrowFontSize 13
+    BoxBorderColor #94A3B8
+    BoxFontColor #123856
+    DividerBackgroundColor #E2E8F0
+    DividerBorderColor #94A3B8
+    GroupBorderColor #64748B
+    GroupBackgroundColor #F1F5F9
+    GroupHeaderFontColor #1E3A5F
+}
+skinparam note {
+    BackgroundColor #FFF8DE
+    BorderColor #BA9447
+}
 
-actor "Restaurant Owner" as Owner
-boundary OwnerMenu as ui
-entity "restaurant : Restaurant" as restaurant
-entity "order : Order" as order
-participant "Courier (class)" as courierType
-entity "assignedCourier : Courier" as courier
-participant "orderRepository : IOrderRepository" as orderRepo
-participant "courierRepository : ICourierRepository" as courierRepo
-participant "districtRepository : IDistrictRepository" as districtRepo
-database SQLite as db
+actor "Restaurant\nowner" as Owner
+boundary "Console\nclient" as UI
+box "Ordering · 8002" #F1F6FC
+    boundary "OrderRoutes" as API
+    control "OrderActions" as Actions
+    participant "orders\n: OrderRepository" as Orders
+    entity "order\n: Order" as Order
+    participant "delivery\n: DeliveryGateway" as Gateway
+end box
+box "Delivery · 8003" #F0F8F4
+    boundary "AssignmentRoutes" as DispatchAPI
+    control "DeliveryDesk" as Desk
+    participant "uow\n: UnitOfWork" as Uow
+    participant "uow.jobs\n: JobRepository" as Jobs
+    participant "uow.waiting\n: WaitingQueueRepository" as Queue
+    participant "uow.couriers\n: CourierRepository" as Couriers
+    control "Dispatcher" as Dispatcher
+    entity "DistrictMap" as Map
+    entity "courier\n: Courier" as Courier
+end box
 
-note over Owner, restaurant
-    Precondition: The owner is authenticated for this restaurant
-    and is viewing its placed orders.
-end note
-
-Owner -> ui: Select a displayed order and enter preparation time
-ui -> restaurant: acceptOrder(int orderId, int preparationMinutes, Clock clock): Optional<Courier>
-restaurant -> orderRepo: findById(orderId)
-orderRepo -> db: Read order and order lines by ID
-db --> orderRepo: Order data, if found
-orderRepo --> restaurant: Optional<Order>
-
-alt Order is missing
-    restaurant --> ui: IllegalStateException
-    ui --> Owner: This order cannot be accepted.
-else Order belongs to another restaurant
-    restaurant --> ui: IllegalStateException
-    ui --> Owner: This order cannot be accepted.
-else Order belongs to this restaurant
-    restaurant -> order: accept(preparationMinutes, clock)
-    alt Preparation time is outside 5-90 minutes (BR-13)
-        order --> restaurant: IllegalArgumentException
-        restaurant --> ui: IllegalArgumentException
-        ui --> Owner: Preparation time must be between 5 and 90 minutes.
-    else Order is no longer PLACED (BR-14)
-        order --> restaurant: IllegalStateException
-        restaurant --> ui: IllegalStateException
-        ui --> Owner: This order cannot be accepted.
-    else Order is PLACED and preparation time is valid
-        note right of order
-            Set status to ACCEPTED, record preparationMinutes
-            and set acceptedAt from clock.
-        end note
-        order --> restaurant: void
-
-        restaurant -> courierRepo: findAll()
-        courierRepo -> db: Read couriers
-        db --> courierRepo: Courier rows
-        courierRepo --> restaurant: allCouriers (List<Courier>)
-        restaurant -> districtRepo: findAllAsMap()
-        districtRepo --> restaurant: districts (Map<String, District>)
-        restaurant -> courierType: assignBestCourier(order, restaurantDistrict,\nallCouriers, districts)
-        note over courierType
-            Choose the nearest online courier with no active order (BR-15).
-            Measure distance from courier to restaurant. Break ties by lowest courier ID.
-        end note
-        alt Eligible courier found
-            courierType -> courier: assignTo(order)
-            courier -> order: assignCourier(courierId)
-            order --> courier: void
-            note right of courier: Set activeOrderId to the order's ID.
-            courier --> courierType: void
-            courierType --> restaurant: Optional containing assignedCourier
-        else No eligible courier
-            courierType --> restaurant: Empty Optional
-        end
-
-        group Save acceptance and any assignment in one transaction
-            restaurant -> orderRepo: save(order)
-            orderRepo -> db: Update status, preparation time, acceptedAt and courier ID
-            db --> orderRepo: Update completed
-            orderRepo --> restaurant: void
-            opt Courier was assigned
-                restaurant -> courierRepo: save(assignedCourier)
-                courierRepo -> db: Update active order ID
-                db --> courierRepo: Update completed
-                courierRepo --> restaurant: void
-            end
-        end
-        restaurant --> ui: Optional<Courier> (assigned courier, empty if waiting)
-        note right of ui: Remove the accepted order from the displayed list.
-        ui --> Owner: Order accepted. Display updated placed orders.
-    end
+== 1 · Check ownership, preparation time and order status ==
+note over Owner, API : The owner has logged in for R01 through Catalog.
+Owner -> UI : Accept order\n(20 min)
+UI -[#185FA5]> API : **POST /orders/{id}/accept**\nX-Restaurant-Id: R01\n{"prepMinutes": 20}
+activate API #DAEAFE
+API -> Actions : accept(id, owner_id,\nbody.prep_minutes)
+activate Actions #DAEAFE
+Actions -> Actions : for_owner(id, owner_id)
+Actions -> Orders : get(id)
+Orders --> Actions : order or not found
+break Missing order or wrong restaurant
+    Actions --> API : Order not found
+    API --> UI : 404 · Order not found
+    UI --> Owner : Refresh the list
+end
+Actions -> Order : accept(prep_minutes, delivery, clock)
+activate Order #DAEAFE
+Order -> Order : require_status(PLACED)
+break Invalid preparation time (BR-13) or state (BR-14)
+    Order --> Actions : Refuse before dispatch
+    Actions --> API : Invalid time or state
+    API --> UI : 400 · Enter 5–90 minutes\n409 · Order is no longer PLACED
+    UI --> Owner : Show the refusal
 end
 
+== 2 · Request dispatch using the stored restaurant district ==
+Order -> Gateway : assign(order_id,\nrestaurant.district)
+activate Gateway #DAEAFE
+note over Gateway, DispatchAPI
+    **SOLID Dependency Inversion (DIP)**
+    HttpDeliveryClient implements DeliveryGateway.
+    Each synchronous httpx call has a timeout.
+end note
+Gateway -[#185FA5]> DispatchAPI : **POST /assignments**\n{orderId, restaurantDistrict}
+break Delivery does not answer (see #174)
+    Gateway --> Order : GatewayUnavailable
+    Order --> Actions : GatewayUnavailable
+    Actions --> API : GatewayUnavailable
+    API --> UI : 503 · Delivery unavailable
+    UI --> Owner : Refresh first\nRetry if PLACED
+    note over Actions, Gateway : No local save. Retry with the same order ID if still PLACED.
+end
+activate DispatchAPI #D1F0E3
+DispatchAPI -> Desk : assign(body.order_id,\nbody.restaurant_district)
+
+group Delivery · BEGIN IMMEDIATE in its own SQLite file (BR-18)
+    Desk -> Uow : ~__enter~__()
+    Desk -> Jobs : get_by_order(order_id)
+    Jobs --> Desk : job or None
+    Desk -> Queue : contains(order_id)
+    Queue --> Desk : queued (bool)
+    alt Order already assigned or queued
+        note over Desk, Queue : Reuse the stored courier ID or None without creating a duplicate.
+    else New assignment
+        Desk -> Couriers : find_available()
+        Couriers --> Desk : online couriers with no active job
+        Desk -> Dispatcher : choose_courier(candidates, restaurant_district)
+        loop Each available courier c
+            Dispatcher -> Map : distance_km(c.district,\nrestaurant_district)
+            Map --> Dispatcher : km
+        end
+        note over Dispatcher, Courier
+            **GRASP Information Expert · BR-15**
+            Shortest distance to the restaurant wins.
+            Break ties by lowest courier ID.
+            At R01, C01 wins a 2 km tie with C06.
+        end note
+        Dispatcher --> Desk : courier or None
+        alt Free courier found
+            Desk -> Courier : take_job(order_id)  (BR-16)
+            note over Desk, Jobs : Create an ASSIGNED Job with courier.courier_id\nand assigned_at = clock.now().
+            Desk -> Jobs : add(job)
+            Desk -> Couriers : save(courier)
+        else No free courier
+            Desk -> Queue : enqueue(WaitingEntry(order_id,\nrestaurant_district, clock.now()))
+            note over Desk, Queue : courier_id = None · Oldest waiting order first.
+        end
+    end
+    Desk -> Uow : commit()
+end
+Desk --> DispatchAPI : AssignmentResult\n(order_id, courier_id)
+DispatchAPI --[#185FA5]> Gateway : **200** · {orderId, courierId}\ncourierId = ID or null
+deactivate DispatchAPI
+Gateway --> Order : courier_id or None
+deactivate Gateway
+
+== 3 · Save acceptance in Ordering for either dispatch outcome ==
+note over Order, Gateway
+    **GRASP Information Expert · Order**
+    Both a courier ID and None allow the order to set
+    ACCEPTED, prep_minutes and accepted_at = clock.now().
+end note
+Order --> Actions : courier_id or None
+deactivate Order
+Actions -> Orders : save(order,\nexpected_status=OrderStatus.PLACED)
+alt Stored status is still PLACED
+    Orders --> Actions : Committed in Ordering
+    Actions --> API : OrderView(order,\ncourier_id)
+    API --[#185FA5]> UI : **200** · AcceptanceOut\n{orderId, status, prepMinutes,\nacceptedAt, courierId}
+    UI --> Owner : Accepted\ncourier ID or waiting
+else Status changed before the conditional update
+    Orders --> Actions : OrderStatusConflict
+    Actions --> API : OrderStatusConflict
+    API --> UI : 409 · Status changed
+    UI --> Owner : Refresh the order
+    note over Actions, Gateway
+        Preserve the stored status. Delivery checks for a stale job
+        on a refused pickup after cancellation or rejection.
+    end note
+end
+deactivate Actions
+deactivate API
+
+legend bottom
+    **Change log · I2 → I3**   HTTP and separate local commits replace the shared transaction so each service owns its data.
+    **GRASP Controller**   Each router delegates to OrderActions or DeliveryDesk. Each API logs requests and refusals.
+    **Repository Protocols**   Each domain defines its own interfaces. Only the local DAL accesses SQLite.
+endlegend
 @enduml
