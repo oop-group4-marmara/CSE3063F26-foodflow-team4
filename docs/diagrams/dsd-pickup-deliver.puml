@@ -14,11 +14,7 @@ hide footbox
 skinparam shadowing false
 skinparam sequenceMessageAlign left
 skinparam maxMessageSize 230
-<style>
-participant {
-  Padding 12
-}
-</style>
+skinparam ParticipantPadding 12
 skinparam NoteFontSize 11
 
 actor "courier C01\n(console client)" as courier
@@ -57,47 +53,47 @@ couriers --> desk : Courier | None
 desk -> jobs : get_by_order(order_id : int) : Job | None
 jobs --> desk : Job | None
 note right of desk
-  require_courier, require_own_job: the job belongs to C01 and is ASSIGNED.
-  expected_status = job.status is captured before calling Ordering.
+  Local checks first: require_courier, require_own_job and the replay check job.has_reached(PICKED_UP).
+  When they pass the job belongs to C01 and is ASSIGNED; expected_status = job.status is captured.
 end note
-opt Delivery's own rules refuse (404, 409), or the call is a replay (200)
+alt Delivery's own rules refuse (404, 409), or the call is a replay (200)
   desk --> routes : raises NotFound or Conflict, or returns the stored Job
   routes --> courier : 404 or 409 {"detail": "..."}, or 200 JobOut · PICKED_UP
   ref over desk, jobs : see failure scenarios 1 and 2 (part 2, below)
-end
-
-desk -> gw : mark_picked_up(order_id : int) : None
-gw -> oroutes : POST /orders/1002/picked-up
-oroutes -> actions : picked_up(id : int) : Order
-alt Ordering answers 200
-  actions -> orders : get(id : int) : Order
-  orders --> actions : Order
-  actions -> order : mark_picked_up() : None
-  note right of order
-    require_status(READY): Ordering alone decides.
-    It answers from its stored order and never calls Delivery back.
-  end note
-  actions -> orders : save(order : Order, expected_status : OrderStatus) : None
-  actions --> oroutes : Order
-  oroutes --> gw : 200 StatusOut · PICKED_UP
-  gw --> desk : None
-  desk -> desk : job.pick_up(at : datetime) : None, at = clock.now()
-  desk -> jobs : save(job : Job, expected_status : JobStatus) : None
-  desk --> routes : Job
-  routes -> routes : JobOut.from_domain(job : Job) : JobOut
-  routes --> courier : 200 JobOut · PICKED_UP
-else Ordering refuses with 409 (not READY, replay, or cancelled)
-  actions --> oroutes : refusal (the order status does not allow the change)
-  oroutes --> gw : 409 {"detail": "..."}
-  gw --> desk : raises GatewayRefused(status_code=409)
-  ref over desk, gw, oroutes, actions : see failure scenarios 3, 4 and 5 (part 2, below)
-  desk --> routes : raises Conflict, or returns Job after a settled replay
-  routes --> courier : 409 {"detail": "..."}, or 200 JobOut · PICKED_UP
-else Ordering does not answer within 2 s
-  gw --> desk : raises GatewayUnavailable
-  ref over desk, gw : see failure scenario 6 (part 2, below)
-  desk --> routes : GatewayUnavailable, nothing saved
-  routes --> courier : 503 {"detail": "Ordering is unavailable. Try again in a moment."}
+else Delivery's own rules pass, so Ordering is called
+  desk -> gw : mark_picked_up(order_id : int) : None
+  gw -> oroutes : POST /orders/1002/picked-up
+  oroutes -> actions : picked_up(id : int) : Order
+  alt Ordering answers 200
+    actions -> orders : get(id : int) : Order
+    orders --> actions : Order
+    actions -> order : mark_picked_up() : None
+    note right of order
+      require_status(READY): Ordering alone decides.
+      It answers from its stored order and never calls Delivery back.
+    end note
+    actions -> orders : save(order : Order, expected_status : OrderStatus) : None
+    actions --> oroutes : Order
+    oroutes --> gw : 200 StatusOut · PICKED_UP
+    gw --> desk : None
+    desk -> desk : job.pick_up(at : datetime) : None, at = clock.now()
+    desk -> jobs : save(job : Job, expected_status : JobStatus) : None
+    desk --> routes : Job
+    routes -> routes : JobOut.from_domain(job : Job) : JobOut
+    routes --> courier : 200 JobOut · PICKED_UP
+  else Ordering refuses with 409 (not READY, replay, or cancelled)
+    actions --> oroutes : refusal (the order status does not allow the change)
+    oroutes --> gw : 409 {"detail": "..."}
+    gw --> desk : raises GatewayRefused(status_code=409)
+    ref over desk, gw, oroutes, actions : see failure scenarios 3, 4 and 5 (part 2, below)
+    desk --> routes : raises Conflict, or returns Job after a settled replay
+    routes --> courier : 409 {"detail": "..."}, or 200 JobOut · PICKED_UP
+  else Ordering does not answer within 2 s
+    gw --> desk : raises GatewayUnavailable
+    ref over desk, gw : see failure scenario 6 (part 2, below)
+    desk --> routes : GatewayUnavailable, nothing saved
+    routes --> courier : 503 {"detail": "Ordering is unavailable. Try again in a moment."}
+  end
 end
 
 == PART 1 · Main flow · Deliver: frees the courier, sets the delivery district, hands over the next waiting order (BR-15, BR-16) ==
@@ -110,70 +106,69 @@ couriers --> desk : Courier | None
 desk -> jobs : get_by_order(order_id : int) : Job | None
 jobs --> desk : Job | None
 note right of desk
-  The job belongs to C01 and is PICKED_UP.
-  expected_status = job.status is captured before calling Ordering.
+  Local checks first: require_courier, require_own_job and the replay check job.has_reached(DELIVERED).
+  When they pass the job belongs to C01 and is PICKED_UP; expected_status = job.status is captured.
 end note
-opt Delivery's own rules refuse (404, 409), or the call is a replay (200)
+alt Delivery's own rules refuse (404, 409), or the call is a replay (200)
   desk --> routes : raises NotFound or Conflict, or returns the stored Job
   routes --> courier : 404 or 409 {"detail": "..."}, or 200 JobOut · DELIVERED
   ref over desk, jobs : see failure scenarios 1 and 2 (part 2, below)
-end
+else Delivery's own rules pass, so Ordering is called
+  desk -> gw : mark_delivered(order_id : int) : str
+  gw -> oroutes : POST /orders/1002/delivered
+  oroutes -> actions : delivered(id : int) : Order
+  alt Ordering answers 200
+    actions -> orders : get(id : int) : Order
+    orders --> actions : Order
+    actions -> order : mark_delivered() : None
+    note right of order
+      require_status(PICKED_UP): Ordering alone decides.
+    end note
+    actions -> orders : save(order : Order, expected_status : OrderStatus) : None
+    actions --> oroutes : Order
+    oroutes --> gw : 200 CompletionOut {orderId, status, deliveryDistrict}
+    gw --> desk : delivery_district : str
 
-desk -> gw : mark_delivered(order_id : int) : str
-gw -> oroutes : POST /orders/1002/delivered
-oroutes -> actions : delivered(id : int) : Order
-alt Ordering answers 200
-  actions -> orders : get(id : int) : Order
-  orders --> actions : Order
-  actions -> order : mark_delivered() : None
-  note right of order
-    require_status(PICKED_UP): Ordering alone decides.
-  end note
-  actions -> orders : save(order : Order, expected_status : OrderStatus) : None
-  actions --> oroutes : Order
-  oroutes --> gw : 200 CompletionOut {orderId, status, deliveryDistrict}
-  gw --> desk : delivery_district : str
-
-  note over desk, waiting
-    Unit of work, BEGIN IMMEDIATE: job, courier and next job are saved, then uow.commit() : None.
-  end note
-  desk -> desk : job.deliver(at : datetime) : None, at = clock.now()
-  desk -> desk : courier.finish_job(order_id : int, delivery_district : str) : None
-  note right of desk
-    Information Expert: Courier frees itself and moves
-    to the delivery district (BR-15).
-  end note
-  desk -> desk : offer_waiting_order(uow : UnitOfWork, courier : Courier) : Job | None
-  desk -> waiting : list_oldest_first() : list[WaitingEntry]
-  waiting --> desk : list[WaitingEntry]
-  desk -> disp : choose_waiting(queue : list[WaitingEntry]) : WaitingEntry | None
-  disp --> desk : WaitingEntry | None
-  opt a waiting order exists
-    desk -> waiting : remove(order_id : int) : None
-    desk -> desk : create Job from the WaitingEntry : Job
-    desk -> jobs : add(job : Job) : None
-    desk -> desk : courier.take_job(order_id : int) : None
+    note over desk, waiting
+      Unit of work, BEGIN IMMEDIATE: job, courier and next job are saved, then uow.commit() : None.
+    end note
+    desk -> desk : job.deliver(at : datetime) : None, at = clock.now()
+    desk -> desk : courier.finish_job(order_id : int, delivery_district : str) : None
+    note right of desk
+      Information Expert: Courier frees itself and moves
+      to the delivery district (BR-15).
+    end note
+    desk -> desk : offer_waiting_order(uow : UnitOfWork, courier : Courier) : Job | None
+    desk -> waiting : list_oldest_first() : list[WaitingEntry]
+    waiting --> desk : list[WaitingEntry]
+    desk -> disp : choose_waiting(queue : list[WaitingEntry]) : WaitingEntry | None
+    disp --> desk : WaitingEntry | None
+    opt a waiting order exists
+      desk -> waiting : remove(order_id : int) : None
+      desk -> desk : create Job from the WaitingEntry : Job
+      desk -> jobs : add(job : Job) : None
+      desk -> desk : courier.take_job(order_id : int) : None
+    end
+    desk --> desk : Job | None
+    desk -> jobs : save(job : Job, expected_status : JobStatus) : None
+    desk -> couriers : save(courier : Courier) : None
+    desk --> routes : Job
+    routes -> routes : JobOut.from_domain(job : Job) : JobOut
+    routes --> courier : 200 JobOut · DELIVERED
+  else Ordering refuses with 409 (not PICKED_UP, or a replay)
+    actions --> oroutes : refusal (the order status does not allow the change)
+    oroutes --> gw : 409 {"detail": "..."}
+    gw --> desk : raises GatewayRefused(status_code=409)
+    ref over desk, gw, oroutes, actions : see failure scenarios 3 and 4 (part 2, below)
+    desk --> routes : raises Conflict, or returns Job after a settled replay
+    routes --> courier : 409 {"detail": "..."}, or 200 JobOut · DELIVERED
+  else Ordering does not answer within 2 s
+    gw --> desk : raises GatewayUnavailable
+    ref over desk, gw : see failure scenario 6 (part 2, below)
+    desk --> routes : GatewayUnavailable, nothing saved
+    routes --> courier : 503 {"detail": "Ordering is unavailable. Try again in a moment."}
   end
-  desk --> desk : Job | None
-  desk -> jobs : save(job : Job, expected_status : JobStatus) : None
-  desk -> couriers : save(courier : Courier) : None
-  desk --> routes : Job
-  routes -> routes : JobOut.from_domain(job : Job) : JobOut
-  routes --> courier : 200 JobOut · DELIVERED
-else Ordering refuses with 409 (not PICKED_UP, or a replay)
-  actions --> oroutes : refusal (the order status does not allow the change)
-  oroutes --> gw : 409 {"detail": "..."}
-  gw --> desk : raises GatewayRefused(status_code=409)
-  ref over desk, gw, oroutes, actions : see failure scenarios 3 and 4 (part 2, below)
-  desk --> routes : raises Conflict, or returns Job after a settled replay
-  routes --> courier : 409 {"detail": "..."}, or 200 JobOut · DELIVERED
-else Ordering does not answer within 2 s
-  gw --> desk : raises GatewayUnavailable
-  ref over desk, gw : see failure scenario 6 (part 2, below)
-  desk --> routes : GatewayUnavailable, nothing saved
-  routes --> courier : 503 {"detail": "Ordering is unavailable. Try again in a moment."}
 end
-
 
 note over courier, actions
   Part 2 details every refusal. Every DeliveryError reaches ErrorMapper.handle: NotFound 404,
