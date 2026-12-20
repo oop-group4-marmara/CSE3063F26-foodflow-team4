@@ -38,6 +38,7 @@ package "api  /  Pydantic responses" as Responses #F1F6FC {
   class OrderInfoOut {
     + restaurant: RestaurantRefOut
     + delivery_address: AddressOut
+    + order_status: OrderStatus
     + {static} from_domain(info: OrderInfo): OrderInfoOut
   }
   class CourierOut {
@@ -59,11 +60,12 @@ package "api  /  Pydantic responses" as Responses #F1F6FC {
     + {static} from_domain(job: Job): JobOut
   }
   class JobViewOut {
-    + order: OrderInfoOut | None
-    + {static} from_domain(view: JobView): JobViewOut
+    + order: OrderInfoOut
+    + {static} from_view(view: JobView): JobViewOut
   }
   class CurrentJobOut {
     + job: JobViewOut | None
+    + {static} from_domain(view: JobView | None): CurrentJobOut
   }
   class AssignmentOut {
     + order_id: int
@@ -94,7 +96,6 @@ package "api  /  FastAPI and Pydantic" as API #F1F6FC {
     - desk: DeliveryDesk
     + create(body: AssignmentIn): AssignmentOut
     + get(order_id: int): AssignmentOut
-    + withdraw(order_id: int): None
   }
   class LoginIn <<Pydantic>> {
     + courier_id: str
@@ -133,10 +134,11 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
     + current_job(id: str): JobView | None
     + assign(order_id: int, restaurant_district: str): AssignmentResult
     + assignment_for(order_id: int): AssignmentResult
-    + withdraw(order_id: int): None
     + pick_up(id: str, order_id: int): Job
     + deliver(id: str, order_id: int): Job
     - offer_waiting_order(uow: UnitOfWork, courier: Courier): Job | None
+    - confirm_replayed(order_id: int, expected: OrderStatus, refusal: GatewayRefused): OrderInfo
+    - drop_stale_job(order_id: int): None
     - require_courier(uow: UnitOfWork, id: str): Courier
     - require_own_job(uow: UnitOfWork, courier: Courier, order_id: int): Job
   }
@@ -179,7 +181,8 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
     + belongs_to(courier_id: str): bool
     + pick_up(at: datetime): None
     + deliver(at: datetime): None
-    + ensure_withdrawable(): None
+    + ensure_unstarted(): None
+    + has_reached(target: JobStatus): bool
   }
   enum JobStatus {
     ASSIGNED
@@ -202,10 +205,21 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
     + restaurant_district: str
     + delivery_district: str
     + delivery_street: str
+    + order_status: OrderStatus
+    + is_stale: bool  <<property>>
+  }
+  enum OrderStatus {
+    PLACED
+    ACCEPTED
+    READY
+    PICKED_UP
+    DELIVERED
+    REJECTED
+    CANCELLED
   }
   class JobView <<frozen dataclass>> {
     + job: Job
-    + order: OrderInfo | None
+    + order: OrderInfo
   }
 
   note left of Courier
@@ -226,7 +240,8 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
   note left of Job
     **GRASP Information Expert**
     Job owns the transitions
-    ASSIGNED, PICKED_UP, DELIVERED.
+    ASSIGNED, PICKED_UP, DELIVERED
+    and knows whether one already happened.
   end note
 }
 
@@ -283,6 +298,7 @@ package "domain  /  Protocols" as Protocols #F6FAF7 {
   }
   class GatewayRefused <<exception>> {
     + service: str
+    + status_code: int
   }
   class GatewayUnavailable <<exception>> {
     + service: str
@@ -367,7 +383,8 @@ Dispatcher ..> Courier
 Dispatcher ..> WaitingEntry
 Job --> "1" JobStatus
 JobView --> "1" Job
-JobView --> "0..1" OrderInfo
+JobView --> "1" OrderInfo
+OrderInfo --> "1" OrderStatus
 UnitOfWork --> "1" CourierRepository
 UnitOfWork --> "1" JobRepository
 UnitOfWork --> "1" WaitingQueueRepository
@@ -397,10 +414,13 @@ legend bottom
   **GRASP Controller / Creator**   DeliveryDesk is the one controller of the service. It creates Job and WaitingEntry from the data it holds.
   **SOLID Dependency Inversion (DIP) / Protected Variations**   Each «interface» is a domain Protocol. Tests inject FakeOrderingGateway and a fixed clock.
   **Never half-save**   Pick-up and delivery check Courier and Job first, call Ordering outside any transaction, then commit once in a UnitOfWork.
+  **Retry**   A replay gets 200 again. If Job.has_reached(target), DeliveryDesk answers from its own record and does not call Ordering. Otherwise Ordering answers a replay with 409, confirm_replayed asks job_details, and if the order already has the target status Delivery only saves.
+  **Stale job**   drop_stale_job removes a job only when OrderInfo.is_stale (CANCELLED or REJECTED). A queue entry is cleaned when it has become a job and the courier tries to pick up. Ordering has no withdraw operation, so Ordering needs no new endpoint.
+  **Ordering outage**   current_job calls Ordering only for an active job. GatewayUnavailable becomes 503 and GatewayRefused becomes 409. order_status is Ordering's status, kept apart from JobStatus.
   **BR-16 race**   DeliveryDesk captures expected_status before calling Ordering. JobRepository.save updates only a matching order ID and status, else it raises JobStatusConflict.
   **Interface Segregation (ISP)**   OrderingGateway has the three calls Delivery needs. Three small repository Protocols replace one large one.
   **Low Coupling**   HttpOrderingClient returns local types. It raises GatewayUnavailable on timeout and GatewayRefused on a 404 or 409.
-  **API**   ErrorMapper maps InvalidRequest to 400, NotFound to 404, Conflict to 409 and GatewayUnavailable to 503. Pydantic models are for the API only.
+  **API**   Pydantic maps Python fields to camelCase JSON (order_status becomes orderStatus). ErrorMapper maps InvalidRequest to 400, NotFound to 404, Conflict to 409 and GatewayUnavailable to 503. Pydantic models are for the API only.
   **Clock / main.py**   main.py is the composition root. It injects an AppClock starting at FOODFLOW_TIME or system time and applies BEGIN IMMEDIATE in every UnitOfWork.
 endlegend
 caption I3 · New service. Delivery asks Ordering over HTTP through a domain Protocol and keeps couriers, jobs and the waiting queue in its own SQLite file.
