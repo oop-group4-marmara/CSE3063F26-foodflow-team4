@@ -1,0 +1,328 @@
+@startuml dsd-pickup-deliver
+' ============================================================================
+' DSD · Pick Up and Deliver · Iteration 3 (D5) · one diagram in one block
+' Part 1: main flow (success path first, alternatives in alt/opt frames).
+' Part 2: failure scenarios 1 to 7, referenced by the frames of part 1.
+' Endpoint names: docs/api/delivery.md, docs/api/ordering.md.
+' Class and method names: dcd-delivery.puml, dcd-ordering.puml.
+' Change log (I2 -> I3): console calls to Courier/Order objects are replaced by
+' HTTP calls; Delivery checks BR-16, Ordering decides BR-14.
+' ============================================================================
+title DSD · Pick Up and Deliver · main flow and failure scenarios (Delivery 8003 -> Ordering 8002)
+
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 230
+skinparam ParticipantPadding 12
+skinparam NoteFontSize 11
+
+actor "courier C01\n(console client)" as courier
+
+box "Delivery service (8003)" #EEF5FF
+  participant "routes : CourierRoutes" as routes <<router>>
+  participant "desk : DeliveryDesk" as desk <<Controller>>
+  participant "dispatcher : Dispatcher" as disp
+  participant "couriers : CourierRepository" as couriers
+  participant "jobs : JobRepository" as jobs
+  participant "waiting : WaitingQueueRepository" as waiting
+  participant "ordering : OrderingGateway" as gw <<HttpOrderingClient>>
+end box
+
+box "Ordering service (8002)" #FFF4E6
+  participant "orderRoutes : OrderRoutes" as oroutes <<router>>
+  participant "actions : OrderActions" as actions <<Controller>>
+  participant "orders : OrderRepository" as orders
+  participant "order : Order" as order
+end box
+
+note over courier, order
+  Part 1 is the main flow. The first branch of each frame is the success path.
+  The other branches name the refusal and point to the failure scenario in part 2.
+  Precondition: C01 holds a job for order #1002, Job.status = ASSIGNED.
+  Dashed arrows are return values. Calls that return None have no return arrow.
+end note
+
+== PART 1 · Main flow · Pick up: requires READY (BR-14) and the assigned courier (BR-16) ==
+
+courier -> routes : POST /couriers/C01/pickup/1002
+routes -> desk : pick_up(id : str, order_id : int) : Job
+
+desk -> couriers : get(id : str) : Courier | None
+couriers --> desk : Courier | None
+desk -> jobs : get_by_order(order_id : int) : Job | None
+jobs --> desk : Job | None
+note right of desk
+  Local checks first: require_courier, require_own_job and the replay check job.has_reached(PICKED_UP).
+  When they pass the job belongs to C01 and is ASSIGNED; expected_status = job.status is captured.
+end note
+alt Delivery's own rules refuse (404, 409), or the call is a replay (200)
+  desk --> routes : raises NotFound or Conflict, or returns the stored Job
+  routes --> courier : 404 or 409 {"detail": "..."}, or 200 JobOut · PICKED_UP
+  ref over desk, jobs : see failure scenarios 1 and 2 (part 2, below)
+else Delivery's own rules pass, so Ordering is called
+  desk -> gw : mark_picked_up(order_id : int) : None
+  gw -> oroutes : POST /orders/1002/picked-up
+  oroutes -> actions : picked_up(id : int) : Order
+  alt Ordering answers 200
+    actions -> orders : get(id : int) : Order
+    orders --> actions : Order
+    actions -> order : mark_picked_up() : None
+    note right of order
+      require_status(READY): Ordering alone decides.
+      It answers from its stored order and never calls Delivery back.
+    end note
+    actions -> orders : save(order : Order, expected_status : OrderStatus) : None
+    actions --> oroutes : Order
+    oroutes --> gw : 200 StatusOut · PICKED_UP
+    gw --> desk : None
+    desk -> desk : job.pick_up(at : datetime) : None, at = clock.now()
+    desk -> jobs : save(job : Job, expected_status : JobStatus) : None
+    desk --> routes : Job
+    routes -> routes : JobOut.from_domain(job : Job) : JobOut
+    routes --> courier : 200 JobOut · PICKED_UP
+  else Ordering refuses with 409 (not READY, replay, or cancelled)
+    actions --> oroutes : refusal (the order status does not allow the change)
+    oroutes --> gw : 409 {"detail": "..."}
+    gw --> desk : raises GatewayRefused(status_code=409)
+    ref over desk, gw, oroutes, actions : see failure scenarios 3, 4 and 5 (part 2, below)
+    desk --> routes : raises Conflict, or returns Job after a settled replay
+    routes --> courier : 409 {"detail": "..."}, or 200 JobOut · PICKED_UP
+  else Ordering does not answer within 2 s
+    gw --> desk : raises GatewayUnavailable
+    ref over desk, gw : see failure scenario 6 (part 2, below)
+    desk --> routes : GatewayUnavailable, nothing saved
+    routes --> courier : 503 {"detail": "Ordering is unavailable. Try again in a moment."}
+  end
+end
+
+== PART 1 · Main flow · Deliver: frees the courier, sets the delivery district, hands over the next waiting order (BR-15, BR-16) ==
+
+courier -> routes : POST /couriers/C01/deliver/1002
+routes -> desk : deliver(id : str, order_id : int) : Job
+
+desk -> couriers : get(id : str) : Courier | None
+couriers --> desk : Courier | None
+desk -> jobs : get_by_order(order_id : int) : Job | None
+jobs --> desk : Job | None
+note right of desk
+  Local checks first: require_courier, require_own_job and the replay check job.has_reached(DELIVERED).
+  When they pass the job belongs to C01 and is PICKED_UP; expected_status = job.status is captured.
+end note
+alt Delivery's own rules refuse (404, 409), or the call is a replay (200)
+  desk --> routes : raises NotFound or Conflict, or returns the stored Job
+  routes --> courier : 404 or 409 {"detail": "..."}, or 200 JobOut · DELIVERED
+  ref over desk, jobs : see failure scenarios 1 and 2 (part 2, below)
+else Delivery's own rules pass, so Ordering is called
+  desk -> gw : mark_delivered(order_id : int) : str
+  gw -> oroutes : POST /orders/1002/delivered
+  oroutes -> actions : delivered(id : int) : Order
+  alt Ordering answers 200
+    actions -> orders : get(id : int) : Order
+    orders --> actions : Order
+    actions -> order : mark_delivered() : None
+    note right of order
+      require_status(PICKED_UP): Ordering alone decides.
+    end note
+    actions -> orders : save(order : Order, expected_status : OrderStatus) : None
+    actions --> oroutes : Order
+    oroutes --> gw : 200 CompletionOut {orderId, status, deliveryDistrict}
+    gw --> desk : delivery_district : str
+
+    note over desk, waiting
+      Unit of work, BEGIN IMMEDIATE: job, courier and next job are saved, then uow.commit() : None.
+    end note
+    desk -> desk : job.deliver(at : datetime) : None, at = clock.now()
+    desk -> desk : courier.finish_job(order_id : int, delivery_district : str) : None
+    note right of desk
+      Information Expert: Courier frees itself and moves
+      to the delivery district (BR-15).
+    end note
+    desk -> desk : offer_waiting_order(uow : UnitOfWork, courier : Courier) : Job | None
+    desk -> waiting : list_oldest_first() : list[WaitingEntry]
+    waiting --> desk : list[WaitingEntry]
+    desk -> disp : choose_waiting(queue : list[WaitingEntry]) : WaitingEntry | None
+    disp --> desk : WaitingEntry | None
+    opt a waiting order exists
+      desk -> waiting : remove(order_id : int) : None
+      desk -> desk : create Job from the WaitingEntry : Job
+      desk -> jobs : add(job : Job) : None
+      desk -> desk : courier.take_job(order_id : int) : None
+    end
+    desk --> desk : Job | None
+    desk -> jobs : save(job : Job, expected_status : JobStatus) : None
+    desk -> couriers : save(courier : Courier) : None
+    desk --> routes : Job
+    routes -> routes : JobOut.from_domain(job : Job) : JobOut
+    routes --> courier : 200 JobOut · DELIVERED
+  else Ordering refuses with 409 (not PICKED_UP, or a replay)
+    actions --> oroutes : refusal (the order status does not allow the change)
+    oroutes --> gw : 409 {"detail": "..."}
+    gw --> desk : raises GatewayRefused(status_code=409)
+    ref over desk, gw, oroutes, actions : see failure scenarios 3 and 4 (part 2, below)
+    desk --> routes : raises Conflict, or returns Job after a settled replay
+    routes --> courier : 409 {"detail": "..."}, or 200 JobOut · DELIVERED
+  else Ordering does not answer within 2 s
+    gw --> desk : raises GatewayUnavailable
+    ref over desk, gw : see failure scenario 6 (part 2, below)
+    desk --> routes : GatewayUnavailable, nothing saved
+    routes --> courier : 503 {"detail": "Ordering is unavailable. Try again in a moment."}
+  end
+end
+
+note over courier, actions
+  Part 2 details every refusal. Every DeliveryError reaches ErrorMapper.handle: NotFound 404,
+  Conflict (and JobStatusConflict, GatewayRefused) 409, GatewayUnavailable 503.
+  The body is {"detail": "..."}. A malformed ID is refused with 400 by FastAPI validation
+  (ErrorMapper.handle_validation) before the desk is called. Every refusal is logged in logs/delivery.log (no PINs, no bodies).
+  Deliver follows the same pattern as pick-up unless a scenario says otherwise.
+end note
+
+== PART 2 · Failure scenario 1 · Refused by Delivery's own rules (Ordering is not called) ==
+
+courier -> routes : POST /couriers/C01/pickup/1002
+routes -> desk : pick_up(id : str, order_id : int) : Job
+alt courier unknown, or order unknown
+  desk --> routes : raises NotFound
+  routes --> courier : 404 {"detail": "..."}
+else order has no job and waiting.contains(order_id)
+  desk --> routes : raises Conflict (order is still waiting)
+  routes --> courier : 409 {"detail": "..."}
+else not job.belongs_to(courier_id)
+  desk --> routes : raises Conflict("Order #1002 is assigned to C01.")
+  routes --> courier : 409 {"detail": "Order #1002 is assigned to C01."}
+else job.status is DELIVERED (pick-up), or ASSIGNED (deliver)
+  desk --> routes : raises Conflict (already DELIVERED, or still ASSIGNED)
+  routes --> courier : 409 {"detail": "..."}
+end
+
+== PART 2 · Failure scenario 2 · Replay, Delivery saved the first call (Ordering is not called) ==
+
+courier -> routes : POST /couriers/C01/pickup/1002 (again)
+routes -> desk : pick_up(id : str, order_id : int) : Job
+desk -> jobs : get_by_order(order_id : int) : Job | None
+jobs --> desk : Job | None
+note right of desk
+  job.has_reached(PICKED_UP). For deliver: job.has_reached(DELIVERED).
+  The stored Job is the whole answer, so nothing else is saved.
+end note
+desk --> routes : Job (stored)
+routes --> courier : 200 JobOut · PICKED_UP
+
+== PART 2 · Failure scenario 3 · Ordering refuses (409), for example the order is not READY ==
+
+courier -> routes : POST /couriers/C01/pickup/1002
+routes -> desk : pick_up(id : str, order_id : int) : Job
+desk -> gw : mark_picked_up(order_id : int) : None
+gw -> oroutes : POST /orders/1002/picked-up
+oroutes -> actions : picked_up(id : int) : Order
+actions --> oroutes : refusal (the order status does not allow the change)
+oroutes --> gw : 409 {"detail": "..."}
+gw --> desk : raises GatewayRefused(status_code=409)
+desk -> desk : confirm_replayed(order_id : int, expected : OrderStatus, refusal : GatewayRefused) : OrderInfo
+desk -> gw : job_details(order_id : int) : OrderInfo
+gw -> oroutes : GET /orders/1002/job
+oroutes -> actions : job(id : int) : Order
+actions --> oroutes : Order
+oroutes --> gw : 200 Job (Ordering's: orderId, status, restaurant, deliveryAddress)
+gw --> desk : OrderInfo (order_status = ACCEPTED)
+note right of desk
+  Neither the target status nor stale: the original 409 stands.
+  Nothing is saved.
+end note
+desk --> routes : raises Conflict (Ordering's message)
+routes --> courier : 409 {"detail": "..."}
+
+== PART 2 · Failure scenario 4 · Replay, Ordering committed but Delivery's save was lost ==
+
+courier -> routes : POST /couriers/C01/pickup/1002 (again)
+routes -> desk : pick_up(id : str, order_id : int) : Job
+desk -> gw : mark_picked_up(order_id : int) : None
+gw -> oroutes : POST /orders/1002/picked-up
+oroutes -> actions : picked_up(id : int) : Order
+actions --> oroutes : refusal (the order status does not allow the change)
+oroutes --> gw : 409 {"detail": "..."} (order is already PICKED_UP)
+gw --> desk : raises GatewayRefused(status_code=409)
+desk -> desk : confirm_replayed(order_id : int, expected : OrderStatus, refusal : GatewayRefused) : OrderInfo
+desk -> gw : job_details(order_id : int) : OrderInfo
+gw -> oroutes : GET /orders/1002/job
+oroutes -> actions : job(id : int) : Order
+actions --> oroutes : Order
+oroutes --> gw : 200 Job (Ordering's: orderId, status, restaurant, deliveryAddress)
+gw --> desk : OrderInfo (order_status = PICKED_UP)
+note right of desk
+  The earlier call had succeeded, so Delivery runs its normal save.
+  For deliver, order_status = DELIVERED and the district comes from
+  info.delivery_district (deliveryAddress.district).
+end note
+desk -> jobs : save(job : Job, expected_status : JobStatus) : None
+desk --> routes : Job
+routes --> courier : 200 JobOut · PICKED_UP
+
+== PART 2 · Failure scenario 5 · Stale job: the order was cancelled or rejected (pick-up only) ==
+
+courier -> routes : POST /couriers/C01/pickup/1002
+routes -> desk : pick_up(id : str, order_id : int) : Job
+desk -> gw : mark_picked_up(order_id : int) : None
+gw -> oroutes : POST /orders/1002/picked-up
+oroutes -> actions : picked_up(id : int) : Order
+actions --> oroutes : refusal (the order status does not allow the change)
+oroutes --> gw : 409 {"detail": "..."}
+gw --> desk : raises GatewayRefused(status_code=409)
+desk -> desk : confirm_replayed(order_id : int, expected : OrderStatus, refusal : GatewayRefused) : OrderInfo
+desk -> gw : job_details(order_id : int) : OrderInfo
+gw -> oroutes : GET /orders/1002/job
+oroutes -> actions : job(id : int) : Order
+actions --> oroutes : Order
+oroutes --> gw : 200 Job (Ordering's: orderId, status, restaurant, deliveryAddress)
+gw --> desk : OrderInfo (info.is_stale: CANCELLED or REJECTED)
+desk -> desk : drop_stale_job(order_id : int) : None
+note right of desk
+  The only refusal that changes Delivery's data. One transaction:
+  jobs.delete(order_id), courier.release_job(order_id), couriers.save(courier),
+  then offer_waiting_order gives the oldest waiting order to this courier.
+  No other status removes a job. An ACCEPTED or later order keeps its assignment.
+end note
+desk --> routes : raises Conflict("Order #1002 was cancelled. Its job was removed.")
+routes --> courier : 409 {"detail": "Order #1002 was cancelled. Its job was removed."}
+
+== PART 2 · Failure scenario 6 · Ordering does not answer (service down or slower than 2 s) ==
+
+courier -> routes : POST /couriers/C01/pickup/1002
+routes -> desk : pick_up(id : str, order_id : int) : Job
+desk -> gw : mark_picked_up(order_id : int) : None
+gw -> oroutes : POST /orders/1002/picked-up
+note right of oroutes : timeout or connection failure
+gw --> desk : raises GatewayUnavailable
+note right of desk
+  Nothing was saved, so Delivery's data is unchanged.
+  The same applies when job_details gets no answer, and to deliver.
+end note
+desk --> routes : GatewayUnavailable
+routes --> courier : 503 {"detail": "Ordering is unavailable. Try again in a moment."}
+
+== PART 2 · Failure scenario 7 · Concurrent change while Delivery waited for Ordering ==
+
+courier -> routes : POST /couriers/C01/pickup/1002
+routes -> desk : pick_up(id : str, order_id : int) : Job
+desk -> gw : mark_picked_up(order_id : int) : None
+gw --> desk : None (200)
+desk -> desk : job.pick_up(at : datetime) : None, at = clock.now()
+desk -> jobs : save(job : Job, expected_status : JobStatus) : None
+note right of jobs
+  UPDATE ... WHERE order_id = ? AND status = 'ASSIGNED'
+  No row matches because the job changed meanwhile.
+end note
+jobs --> desk : raises JobStatusConflict
+desk --> routes : JobStatusConflict (rolled back, stale result discarded)
+routes --> courier : 409 {"detail": "..."}
+
+legend bottom
+  GRASP: Controller = DeliveryDesk / OrderActions, Information Expert = Courier, Job, Order,
+  Pure Fabrication = Dispatcher, Protected Variations = OrderingGateway.
+  SOLID: Dependency Inversion = the domain owns OrderingGateway and the repositories;
+  HttpOrderingClient and the Sqlite classes implement them.
+  Never half-save: Delivery checks first, calls Ordering outside any transaction, then commits once.
+  Only failure scenario 5 changes Delivery's data on a refusal.
+endlegend
+@enduml
