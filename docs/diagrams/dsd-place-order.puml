@@ -40,7 +40,7 @@ end note
 
 == Main flow - Place order ==
 
-customer -> routes : POST /customers/{id}/orders {"paymentMethod": "CASH_ON_DELIVERY"}
+customer -> routes : POST /customers/{id}/orders
 routes -> actions : place_order(customer_id : str, payment_method : str) : Order
 actions -> customers : get(customer_id : str) : Customer
 customers --> actions : Customer
