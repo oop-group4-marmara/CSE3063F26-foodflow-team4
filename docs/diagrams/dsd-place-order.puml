@@ -58,7 +58,7 @@ end
 
 
 actions -> gw : is_open(restaurant_id : str, at : datetime) : bool
-gw -> croutes : GET /restaurants/{rid}/open/at={at}
+gw -> croutes : GET /restaurants/{rid}/open?at={at}
 croutes -> cactions : is_open(id : str, at : datetime) : bool
 
 alt Catalog answers 200
@@ -213,7 +213,7 @@ end
 customer -> routes : POST /customers/{id}/orders
 routes -> actions : place_order(customer_id : str, payment_method : str) : Order
 actions -> gw : is_open(restaurant_id : str, at : datetime) : bool
-gw -> croutes : GET /restaurants/{rid}/open/at={at}
+gw -> croutes : GET /restaurants/{rid}/open?at={at}
 croutes -> cactions : is_open(id : str, at : datetime) : bool
 
 alt restaurant does not exist
