@@ -73,9 +73,9 @@ alt Catalog answers 200
   cactions --> croutes : true
   croutes --> gw : 200 OpenOut {restaurantId, isOpen: true}
   gw --> actions : true
-  actions -> gw : get_menu(restaurant_id : str) : CatalogMenu
+  actions -> gw : menu(restaurant_id : str) : CatalogMenu
   gw -> croutes : GET /restaurants/{rid}/menu
-  croutes -> cactions : get_menu(id : str) : Restaurant
+  croutes -> cactions : menu(id : str) : Restaurant
 
   alt Catalog answers 200
     cactions -> restaurants : get(id : str) : Restaurant 
@@ -109,7 +109,7 @@ alt Catalog answers 200
       actions -> orderLine : line_total : Decimal
       orderLine --> actions : Decimal
     end
-    opt subtotal < menu.min_basket_amount (BR-11)
+    opt subtotal < menu.min_basket (BR-11)
       actions --> routes : raise Conflict
       routes --> customer : 409 {"detail": "Subtotal is below the minimum basket."}
     end
@@ -119,7 +119,7 @@ alt Catalog answers 200
     actions -> districts : get(menu.district : str) : District
     districts --> actions : District
 
-    actions -> district : calculate_delivery_fee_to(customer.address.district : str) : Decimal
+    actions -> district : delivery_fee_to(customer.address.district : str) : Decimal
     district -> district : distance_to(target_district : str) : float
     district --> actions : delivery_fee : Decimal
 
@@ -241,7 +241,7 @@ end
 
 customer -> routes : POST /customers/{id}/orders
 routes -> actions : place_order(customer_id : str, payment_method : str) : Order
-actions -> gw : get_menu(restaurant_id : str) : CatalogMenu
+actions -> gw : menu(restaurant_id : str) : CatalogMenu
 gw --> actions : CatalogMenu (item missing || available == false)
 actions --> routes : raise Conflict
 routes --> customer : 409 {"detail": "Remove the unavailable item first."}
@@ -255,7 +255,7 @@ routes -> actions : place_order(customer_id : str, payment_method : str) : Order
 
 note over actions
   OrderLines are priced from Catalog's menu, not from cart values.
-  subtotal < menu.min_basket_amount.
+  subtotal < menu.min_basket.
 end note
 
 actions --> routes : raise Conflict
@@ -267,7 +267,7 @@ routes --> customer : 409 {"detail": "Subtotal is below the minimum basket."}
 
 customer -> routes : POST /customers/{id}/orders
 routes -> actions : place_order(customer_id : str, payment_method : str) : Order
-actions -> gw : is_open(...) or get_menu(...)
+actions -> gw : is_open(...) or menu(...)
 gw -> croutes : GET /restaurants/{rid}/open?at={at} or GET /restaurants/{rid}/menu
 note over croutes : timeout (> 2 s) or connection failure
 gw --> actions : raise GatewayUnavailable
