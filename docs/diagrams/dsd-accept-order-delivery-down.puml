@@ -1,0 +1,93 @@
+@startuml dsd-accept-order-delivery-down
+' ============================================================================
+' DSD · Accept Order, Delivery down · Iteration 3 (D5) · failure diagram
+' One failure: the call to Delivery times out, Ordering refuses the accept
+' with 503 and a clear message, and leaves the order PLACED.
+' Success path: dsd-accept-order.puml. Endpoint names: docs/api/ordering.md,
+' docs/api/delivery.md. Class and method names: dcd-ordering.puml.
+' Change log (I2 -> I3): the console call to a Courier object is replaced by an
+' HTTP call to Delivery; a failing call now refuses the operation with 503.
+' ============================================================================
+title DSD · Accept Order, Delivery down · failure scenario (Ordering 8002 -> Delivery 8003)
+
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 230
+<style>
+participant {
+  Padding 12
+}
+</style>
+skinparam NoteFontSize 11
+
+actor "owner R01\n(console client)" as owner
+
+box "Ordering service (8002)" #FFF4E6
+  participant "routes : OrderRoutes" as routes <<router>>
+  participant "actions : OrderActions" as actions <<Controller>>
+  participant "orders : OrderRepository" as orders
+  participant "order : Order" as order
+  participant "delivery : DeliveryGateway" as gw <<HttpDeliveryClient>>
+end box
+
+box "Delivery service (8003)" #EEF5FF
+  participant "routes : AssignmentRoutes" as droutes <<router>>
+end box
+
+note over owner, droutes
+  Precondition: order #1002 of R01 is PLACED. The Delivery service is stopped or too slow to answer.
+  Ownership (404), the preparation time 5-90 min (400, BR-13) and the status (409, BR-14)
+  are checked exactly as in dsd-accept-order.puml and all pass here.
+  Dashed arrows are return values. "raises" means the exception is thrown to the caller.
+end note
+
+== Failure scenario · Delivery does not answer: Ordering refuses and the order stays PLACED ==
+
+owner -> routes : POST /orders/1002/accept\nX-Restaurant-Id: R01 {"prepMinutes": 20}
+routes -> actions : accept(id : int, owner_id : str, prep_minutes : int) : OrderView
+actions -> orders : get(id : int) : Order
+orders --> actions : Order (status = PLACED)
+actions -> order : accept(prep_minutes : int, delivery : DeliveryGateway, clock : Clock) : str | None
+note right of order
+  require_status(PLACED) and the 5-90 minute check pass.
+  GRASP Information Expert: assign is called before any field is set,
+  so the order is still unchanged when the call fails.
+end note
+
+order -> gw : assign(order_id : int, restaurant_district : str) : str | None
+gw -> droutes : POST /assignments {orderId, restaurantDistrict}
+note right of droutes : timeout or connection failure (httpx.Timeout)
+gw -> gw : catch httpx.TimeoutException, httpx.ConnectError
+gw -> gw : log refusal (service = "delivery") to logs/ordering.log
+note right of gw
+  SOLID Dependency Inversion: the adapter turns every transport failure
+  into the domain's GatewayUnavailable. The domain never sees httpx.
+end note
+gw --> order : raises GatewayUnavailable(service = "delivery")
+order --> actions : raises GatewayUnavailable
+note right of actions
+  Nothing was saved: orders.save(order, expected_status) is never called,
+  and no local transaction was opened, so there is nothing to roll back.
+end note
+actions --> routes : raises GatewayUnavailable
+routes -> routes : map GatewayUnavailable to 503, log the refusal
+routes --> owner : 503 {"detail": "Delivery is unavailable. The order is still PLACED. Try again in a moment."}
+
+== After the failure · Retry when Delivery is back (the order is still PLACED) ==
+
+owner -> routes : POST /orders/1002/accept (again)
+note right of routes
+  The same request follows the success path of dsd-accept-order.puml.
+  If Delivery had processed the first call and only its reply was lost,
+  POST /assignments finds order #1002 in its jobs or waiting queue and
+  returns that result without creating a duplicate.
+end note
+
+legend bottom
+  GRASP: Controller = OrderActions, Information Expert = Order, Protected Variations = DeliveryGateway.
+  SOLID: Dependency Inversion = the domain owns DeliveryGateway and GatewayUnavailable;
+  HttpDeliveryClient implements the gateway and is the only class that knows httpx.
+  Never half-save: Ordering calls Delivery before it changes or saves anything, so a failed call leaves its data unchanged.
+endlegend
+@enduml
