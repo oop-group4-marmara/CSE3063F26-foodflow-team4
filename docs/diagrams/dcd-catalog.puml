@@ -238,7 +238,7 @@ legend bottom
   **High Cohesion**   Opening hours, menu edits and owner login stay in one service, so browsing and checkout get one answer (BR-10, BR-17).
   **Persistence**   SqliteRestaurantRepository seeds from restaurants.json on first start and saves a restaurant with its menu in one transaction.
   **Low Coupling**   Catalog calls no other service. Ordering reads it only through its CatalogGateway.
-  **API**   Pydantic maps Python fields to camelCase JSON. ValueError maps to HTTP 400, LoginRefused to 401 and NotFound to 404.
+  **API**   Pydantic maps Python fields to camelCase JSON. ValueError and LoginRefused map to HTTP 400 and NotFound to 404.
   **Clock**   main.py injects a clock starting at FOODFLOW_TIME or system time. Tests use a fixed clock.
 endlegend
 caption I2 → I3 · Typed Python values and domain Protocols replace the static Java repository and the flat delivery fee.

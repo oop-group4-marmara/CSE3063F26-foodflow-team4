@@ -9,7 +9,7 @@
 - Send UTF-8 JSON. Each `In` type is a Pydantic request body. Braces list the JSON fields. A dash means no body. Names in the success column refer to the [JSON fields](#json-fields) below.
 - In every path, `{id}` is a restaurant ID such as `R01` and `{itemId}` is a menu item ID such as `R01-04`.
 - Owner login returns the restaurant ID. The client sends that ID as `X-Restaurant-Id` on **all owner requests**, as for Ordering. Catalog checks that the header matches the restaurant in the path. Catalog alone verifies the PIN and never returns it.
-- A refusal returns `{"detail":"…"}` with one actionable message. **400** covers malformed input on every route (including FastAPI validation errors), **401** a wrong restaurant ID or PIN at login, **404** a missing or out-of-scope resource. Catalog calls no other service, so it never returns 503. Refusals leave stored data unchanged.
+- A refusal returns `{"detail":"…"}` with one actionable message. **400** covers malformed input on every route (including FastAPI validation errors) and a wrong restaurant ID or PIN at login, **404** a missing or out-of-scope resource. Catalog calls no other service, so it never returns 503. Refusals leave stored data unchanged.
 - Each router parses the request, calls one domain method and maps the result. Log every request and refusal in `logs/catalog.log` using the route, outcome and reason. Omit PINs and request bodies.
 
 ## Restaurants and menus
@@ -28,7 +28,7 @@
 
 | Method | Path | Request | Success | Errors |
 | --- | --- | --- | --- | --- |
-| POST | `/owners/login` | `OwnerLoginIn` `{restaurantId, pin}` | 200 `Owner` | 400 blank ID or PIN, 401 wrong ID or PIN |
+| POST | `/owners/login` | `OwnerLoginIn` `{restaurantId, pin}` | 200 `Owner` | 400 blank or wrong ID or PIN |
 | POST | `/restaurants/{id}/menu` | Owner header and `NewItemIn` `{name, category, price}` | 201 `Item` with a new `itemId` | 400 blank name or category, price not above 0, invalid header, 404 restaurant or scope mismatch |
 | PATCH | `/restaurants/{id}/menu/{itemId}` | Owner header and `ItemChangeIn` `{price?, available?}`, at least one field | 200 updated `Item` | 400 no field, price not above 0, invalid header, 404 restaurant, item or scope mismatch |
 

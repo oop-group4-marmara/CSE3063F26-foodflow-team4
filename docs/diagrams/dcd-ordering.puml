@@ -396,6 +396,12 @@ package "domain  /  Protocols" as Protocols #F6FAF7 {
   interface Clock <<interface>> {
     + now(): datetime
   }
+  class NotFound <<exception>> {
+    + what: str
+  }
+  class Conflict <<exception>> {
+    + message: str
+  }
   class OrderStatusConflict <<exception>> {
     + order_id: int
     + expected_status: OrderStatus
@@ -403,6 +409,7 @@ package "domain  /  Protocols" as Protocols #F6FAF7 {
   class GatewayUnavailable <<exception>> {
     + service: str
   }
+  Conflict <|-right- OrderStatusConflict
 }
 
 package "dal" as DAL #F3F6FA {
@@ -481,6 +488,8 @@ RestaurantRef -[hidden]down- DistrictRepository
 RestaurantRef -[hidden]down- CatalogGateway
 RestaurantRef -[hidden]down- DeliveryGateway
 RestaurantRef -[hidden]down- GatewayUnavailable
+RestaurantRef -[hidden]down- NotFound
+RestaurantRef -[hidden]down- Conflict
 RestaurantRef -[hidden]down- OrderStatusConflict
 
 CustomerRepository <|.. SqliteCustomerRepository
@@ -496,8 +505,8 @@ legend bottom
   **High Cohesion**   SqliteOrderRepository assigns an increasing ID, writes the order and clears the cart in one transaction.
   **BR-14**   OrderActions captures expected_status before the transition. OrderRepository.save updates only a matching order ID and status.
   **Conflict**   If the update affects zero rows, the repository raises OrderStatusConflict. The API returns HTTP 409.
-  **Low Coupling**   Both HTTP clients return local types and raise GatewayUnavailable on timeout or connection failure.
-  **API**   Pydantic maps Python fields to camelCase JSON. The API maps GatewayUnavailable to HTTP 503.
+  **Low Coupling**   Both HTTP clients return local types and raise GatewayUnavailable on timeout or connection failure. HttpCatalogClient raises NotFound on a 404.
+  **API**   Pydantic maps Python fields to camelCase JSON. ValueError maps to HTTP 400, NotFound to 404, Conflict to 409 and GatewayUnavailable to 503.
   **Clock**   main.py injects a clock starting at FOODFLOW_TIME or system time. Tests use a fixed clock.
 endlegend
 caption I2 → I3 · Typed Python values and domain Protocols replace Java references to shared menu, courier and storage objects.
