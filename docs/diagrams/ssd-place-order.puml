@@ -1,37 +1,65 @@
 @startuml ssd-place-order
-
-title FoodFlow - SSD: Place Order (Iteration 2)
+title FoodFlow · Place, view and cancel orders\n<size:13>Iteration 3 · D1 · UC6–UC8 · CO2–CO3</size>
 
 hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam sequence {
+    ArrowColor #334155
+    LifeLineBorderColor #94A3B8
+    GroupBorderColor #64748B
+    GroupBackgroundColor #F1F5F9
+}
 
 actor Customer
-participant ":System" as System
+participant ":FoodFlow" as System #EAF2FA
 
-Customer -> System : placeOrder()
-activate System
+note over Customer, System
+    Ordering uses customerId in customer paths and orderId in order paths.
+end note
 
-alt cart is empty
-    System --> Customer : refused: the cart must contain at least one item
-else restaurant is closed now
-    System --> Customer : refused: the restaurant is closed
-else subtotal is below the minimum basket
-    System --> Customer : refused: subtotal is below the minimum basket
-else an item in the cart is unavailable
-    System --> Customer : refused: remove the unavailable item first
-else all conditions are met
-    System --> Customer : order number, status PLACED, order lines, subtotal,\ndelivery fee by distance, total, delivery address
-end
-deactivate System
-
-opt Customer cancels the order
-    Customer -> System : cancelOrder(orderNumber)
-    activate System
-    alt order is PLACED
-        System --> Customer : status CANCELLED
-    else order is not PLACED
-        System --> Customer : refused: only a PLACED order can be cancelled
+opt Place order
+    Customer -> System : **viewCart**()\nGET /customers/{id}/cart
+    alt Preview available
+        System --> Customer : 200 Cart · lines, subtotal, delivery fee and total
+        opt Customer confirms the preview
+            Customer -> System : **placeOrder**()\nPOST /customers/{id}/orders
+            alt Order placed
+                System --> Customer : 201 Receipt · orderId, PLACED, restaurant, lines,\namounts, delivery address, cash on delivery and placedAt
+            else Missing customer, restaurant or item
+                System --> Customer : 404 Refresh the cart
+            else Checkout refused
+                System --> Customer : 409 Empty cart, missing address, closed restaurant,\nunavailable item or subtotal below minimum
+            else Catalog unavailable
+                System --> Customer : 503 No order created · cart retained
+            end
+        end
+    else Preview unavailable
+        System --> Customer : 404 Missing customer or menu data · 503 Catalog unavailable
     end
-    deactivate System
 end
 
+opt My orders
+    Customer -> System : **listMyOrders**()\nGET /customers/{id}/orders
+    alt History available
+        System --> Customer : 200 OrderView[] · receipts, status and courierId if assigned
+    else Refused
+        System --> Customer : 404 Unknown customer · 503 Delivery unavailable\nwhen an assignment lookup is needed
+    end
+end
+
+opt Cancel order
+    Customer -> System : **cancelOrder**(orderId)\nPOST /orders/{id}/cancel  {customerId}
+    alt Customer owns a PLACED order
+        System --> Customer : 200 Status · orderId, CANCELLED
+    else Refused
+        System --> Customer : 404 Outside this customer's orders · 409 No longer PLACED
+    end
+end
+
+legend bottom
+    **Change log · I2 → I3**
+    Ordering checks prices again at confirmation because the menu can change.
+    My orders shows later courier assignments without changing the receipt.
+endlegend
 @enduml

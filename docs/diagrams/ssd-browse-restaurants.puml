@@ -1,0 +1,58 @@
+@startuml ssd-browse-restaurants
+title FoodFlow · Identify customer and browse restaurants\n<size:13>Iteration 3 · D1 · UC1–UC4 · CO9–CO10</size>
+
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam sequence {
+    ArrowColor #334155
+    LifeLineBorderColor #94A3B8
+    GroupBorderColor #64748B
+    GroupBackgroundColor #F1F5F9
+}
+
+actor Customer
+participant ":FoodFlow" as System #EAF2FA
+
+alt Register a new customer
+    Customer -> System : **registerCustomer**(name, email, address)\nPOST /customers
+    alt New e-mail and valid details
+        System --> Customer : 201 Customer · customerId, name, email, address
+    else Refused
+        System --> Customer : 400 Invalid details or district · 409 E-mail already registered
+    end
+else Continue with an existing e-mail
+    Customer -> System : **loginCustomer**(email)\nPOST /customers/login
+    alt Known e-mail
+        System --> Customer : 200 Customer · customerId, name, email, address
+    else Refused
+        System --> Customer : 400 Invalid e-mail · 404 Unknown customer
+    end
+end
+
+opt Customer identified · Ordering uses customerId as {id}
+    loop Browse restaurants, filter restaurants or clear filters
+        Customer -> System : **listRestaurants**(cuisine?, district?)\nGET /customers/{id}/restaurants
+        alt Results, including an empty list
+            System --> Customer : 200 Restaurant[] · matches with opening status,\nminimum basket and delivery fee
+        else Refused
+            System --> Customer : 400 Invalid filter · 404 Unknown customer\n503 Catalog unavailable · try again
+        end
+
+        opt View a menu
+            Customer -> System : **viewMenu**(restaurantId)\nGET /customers/{id}/restaurants/{restaurantId}/menu
+            alt Restaurant found
+                System --> Customer : 200 Menu · items by category, prices, availability,\nrestaurant details and delivery fee
+            else Refused
+                System --> Customer : 404 Unknown customer or restaurant\n503 Catalog unavailable · try again
+            end
+        end
+    end
+end
+
+legend bottom
+    **Change log · I2 → I3**
+    This new SSD shows how Ordering uses the customer's district
+    to include a delivery fee with each restaurant and menu.
+endlegend
+@enduml

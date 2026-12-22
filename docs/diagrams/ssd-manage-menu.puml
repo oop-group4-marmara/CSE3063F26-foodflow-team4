@@ -1,52 +1,56 @@
 @startuml ssd-manage-menu
-
-title FoodFlow - SSD: Manage Menu (Iteration 2)
+title FoodFlow · Manage menu\n<size:13>Iteration 3 · D1 · UC11 · CO4</size>
 
 hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam sequence {
+    ArrowColor #334155
+    LifeLineBorderColor #94A3B8
+    GroupBorderColor #64748B
+    GroupBackgroundColor #F1F5F9
+}
 
 actor Owner
-participant ":System" as System
+participant ":FoodFlow" as System #EAF2FA
 
-Owner -> System : loginOwner(restaurantId : String, pin : String)
-activate System
-alt restaurant id or PIN is wrong
-    System --> Owner : refused: wrong restaurant id or PIN
-else login is correct
-    System --> Owner : restaurant name, menu with prices and availability
-    deactivate System
+Owner -> System : **loginOwner**(restaurantId, pin)\nPOST /owners/login
+alt Owner identified
+    System --> Owner : 200 Owner · restaurantId and name
+else Login refused
+    System --> Owner : 400 Blank details · 401 Wrong restaurant ID or PIN
+end
 
-    loop while the Owner changes the menu
-        alt add a menu item
-            Owner -> System : addMenuItem(name : String, category : String, price : double)
-            activate System
-            alt price is not positive or name is empty
-                System --> Owner : refused: name and a positive price are required
-            else item is valid
-                System --> Owner : new item id, item added and available
+opt Owner logged in
+    note over Owner, System
+        Catalog checks X-Restaurant-Id against {id}.
+        404 means the restaurant or item is missing or out of scope.
+    end note
+
+    loop While managing this menu
+        alt Show menu
+            Owner -> System : **showMenu**()\nGET /restaurants/{id}/menu
+            System --> Owner : 200 Menu · categories, prices and availability\nor 404 Unknown restaurant
+        else Add menu item
+            Owner -> System : **addMenuItem**(name, category, price)\nPOST /restaurants/{id}/menu
+            alt Valid item
+                System --> Owner : 201 Item · new itemId, available = true
+            else Refused
+                System --> Owner : 400 Enter a name, category and positive price\nor 404 Restaurant not found
             end
-            deactivate System
-        else change a price
-            Owner -> System : updateItemPrice(itemId : String, newPrice : double)
-            activate System
-            alt item is not in this restaurant's menu
-                System --> Owner : refused: unknown item
-            else price is not positive
-                System --> Owner : refused: price must be positive
-            else price is valid
-                System --> Owner : new price (placed orders keep their prices)
-            end
-            deactivate System
-        else change availability
-            Owner -> System : setItemAvailability(itemId : String, available : boolean)
-            activate System
-            alt item is not in this restaurant's menu
-                System --> Owner : refused: unknown item
-            else item exists
-                System --> Owner : item marked available or unavailable
-            end
-            deactivate System
+        else Change price
+            Owner -> System : **updateItemPrice**(itemId, price)\nPATCH /restaurants/{id}/menu/{itemId}  {price}
+            System --> Owner : 200 Item · new price, existing receipts unchanged\nor 400 Enter a positive price · 404 Item not found
+        else Set availability
+            Owner -> System : **setItemAvailability**(itemId, available)\nPATCH /restaurants/{id}/menu/{itemId}  {available}
+            System --> Owner : 200 Item · current availability\nor 404 Item not found
         end
     end
 end
 
+legend bottom
+    **Change log · I2 → I3**
+    Login returns the owner's restaurant, so Show menu reads the items separately.
+    The two edit commands share one PATCH route for live menu values.
+endlegend
 @enduml
