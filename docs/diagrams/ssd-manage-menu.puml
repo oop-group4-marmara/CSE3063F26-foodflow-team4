@@ -18,7 +18,7 @@ Owner -> System : **loginOwner**(restaurantId, pin)\nPOST /owners/login
 alt Owner identified
     System --> Owner : 200 Owner · restaurantId and name
 else Login refused
-    System --> Owner : 400 Blank details · 401 Wrong restaurant ID or PIN
+    System --> Owner : 400 Blank or wrong restaurant ID or PIN
 end
 
 opt Owner logged in

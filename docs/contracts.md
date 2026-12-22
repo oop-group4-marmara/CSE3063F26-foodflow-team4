@@ -102,7 +102,7 @@ Only orders that reached acceptance require a courier lookup. This includes late
 
 Catalog saves live values for later menu reads, cart refreshes and checkout. Placed orders keep their snapshots (BR-7, BR-17).
 
-**Refusals.** Wrong credentials give 401. Blank fields, a missing change or a non-positive price give 400 (BR-1). A missing restaurant, missing item or scope mismatch gives 404.
+**Refusals.** A blank or incorrect restaurant ID or PIN at login gives 400. Blank menu fields, an empty update or a non-positive price also give 400 (BR-1). A missing restaurant, missing item or scope mismatch during menu management gives 404.
 
 ### CO5 · List open orders, accept or reject (UC12)
 
