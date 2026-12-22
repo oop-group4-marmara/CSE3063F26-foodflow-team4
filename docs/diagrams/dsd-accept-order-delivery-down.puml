@@ -59,7 +59,6 @@ order -> gw : assign(order_id : int, restaurant_district : str) : str | None
 gw -> droutes : POST /assignments {orderId, restaurantDistrict}
 note right of droutes : timeout or connection failure (httpx.Timeout)
 gw -> gw : catch httpx.TimeoutException, httpx.ConnectError
-gw -> gw : log refusal (service = "delivery") to logs/ordering.log
 note right of gw
   SOLID Dependency Inversion: the adapter turns every transport failure
   into the domain's GatewayUnavailable. The domain never sees httpx.
@@ -71,8 +70,8 @@ note right of actions
   and no local transaction was opened, so there is nothing to roll back.
 end note
 actions --> routes : raises GatewayUnavailable
-routes -> routes : map GatewayUnavailable to 503, log the refusal
-routes --> owner : 503 {"detail": "Delivery is unavailable. The order is still PLACED. Try again in a moment."}
+routes -> routes : map GatewayUnavailable to 503, log the refusal in logs/ordering.log
+routes --> owner : 503 {"detail": "Delivery is unavailable. Refresh the order and retry if it is still PLACED."}
 
 == After the failure · Retry when Delivery is back (the order is still PLACED) ==
 

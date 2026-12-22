@@ -6,295 +6,163 @@ skinparam sequenceMessageAlign left
 skinparam maxMessageSize 230
 skinparam NoteFontSize 11
 
-actor "customer" as customer
+actor "customer\n(console client)" as customer
 
 box "Ordering service (8002)" #FFF4E6
-  participant "routes : OrderRoutes" as routes <<router>>
-  participant "actions : OrderActions" as actions <<Controller>>
+  participant "routes : ShoppingRoutes" as routes <<router>>
+  participant "shopping : Shopping" as shopping <<Controller>>
   participant "customers : CustomerRepository" as customers
-  participant "carts : CartRepository" as carts
-  participant "districts : DistrictRepository" as districts
-  participant "orders : OrderRepository" as orders
+  participant "clock : Clock" as clock
   participant "catalog : CatalogGateway" as gw <<HttpCatalogClient>>
-  participant "cart : Cart" as cart
+  participant "districts : DistrictRepository" as districts
   participant "district : District" as district
-  participant "orderLine : OrderLine" as orderLine
+  participant "customer : Customer" as buyer
+  participant "cart : Cart" as cart
   participant "order : Order" as order
+  participant "orders : OrderRepository" as orders
 end box
 
 box "Catalog service (8001)" #EEF8EE
   participant "catalogRoutes : RestaurantRoutes" as croutes <<router>>
-  participant "catalogActions : RestaurantActions" as cactions <<Controller>>
+  participant "catalog : Catalog" as ccatalog <<Controller>>
   participant "restaurants : RestaurantRepository" as restaurants
   participant "restaurant : Restaurant" as restaurant
   participant "hours : OpeningHours" as hours
-  participant "menuItem : MenuItem" as menuItem
 end box
 
-note over customer
-  The first branch of each frame is the success path.
-  The other branches name the refusal and point to the failure scenario.
-  Precondition: customer exists (UC1) and has added items to a cart (UC5).
+note over customer, shopping
+  The main line is the success path. Each break frame is a refusal that ends the request.
+  Precondition: the customer is registered (UC1) and has added items to the cart (UC5).
   Dashed arrows are return values. Calls that return None have no return arrow.
 end note
 
-== Main flow - Place order ==
+== 1 - Check the customer and cart (BR-4) ==
 
 customer -> routes : POST /customers/{id}/orders
-routes -> actions : place_order(customer_id : str, payment_method : str) : Order
-actions -> customers : get(customer_id : str) : Customer
-customers --> actions : Customer
-
-actions -> carts : get_by_customer(customer_id : str) : Cart
-carts --> actions : Cart
-actions -> cart : is_empty() : bool
-cart --> actions : bool
-
-opt refused or error occured (404, 409)
-  actions --> routes : raise NotFound or Conflict
-  routes --> customer : 404 or 409 {"detail": "error details.."}
-end
-
-
-
-actions -> gw : is_open(restaurant_id : str, at : datetime) : bool
-gw -> croutes : GET /restaurants/{rid}/open?at={at}
-croutes -> cactions : is_open(id : str, at : datetime) : bool
-
-alt Catalog answers 200
-  cactions -> restaurants : get(id : str) : Restaurant
-  restaurants --> cactions : Restaurant 
-
-  cactions -> restaurant : is_open(at : datetime) : bool
-  restaurant -> hours : is_open(at : datetime) : bool
-  hours --> restaurant : true
-  restaurant --> cactions : true
-
-  cactions --> croutes : true
-  croutes --> gw : 200 OpenOut {restaurantId, isOpen: true}
-  gw --> actions : true
-  actions -> gw : menu(restaurant_id : str) : CatalogMenu
-  gw -> croutes : GET /restaurants/{rid}/menu
-  croutes -> cactions : menu(id : str) : Restaurant
-
-  alt Catalog answers 200
-    cactions -> restaurants : get(id : str) : Restaurant 
-    restaurants --> cactions : Restaurant 
-
-    note over menuItem
-      Information Expert
-      Catalog has availability and prices (BR-17).
-      MenuOut has restaurants district and the minBasketAmount
-      so Ordering can have BR-11 and BR-12
-      done without accessing Catalog's DB.
-    end note
-
-    cactions --> croutes : Restaurant
-    croutes --> gw : 200 MenuOut {restaurantId, district, minBasketAmount, items}
-    gw --> actions : CatalogMenu
-
-
-    loop for line in cart.lines
-      note over actions : menu.items[line.item_id] != NULL && item.available (BR-17).
-    end
-    opt An item in the cart is missing or not available (BR-17)
-      actions --> routes : raise Conflict
-      routes --> customer : 409 {"detail": "Remove the unavailable item first."}
-    end
-
-
-    loop for line in cart.lines
-      actions -> orderLine : <<create>> OrderLine(item.name, item.price, line.quantity)
-
-      actions -> orderLine : line_total : Decimal
-      orderLine --> actions : Decimal
-    end
-    opt subtotal < menu.min_basket (BR-11)
-      actions --> routes : raise Conflict
-      routes --> customer : 409 {"detail": "Subtotal is below the minimum basket."}
-    end
-
-
-
-    actions -> districts : get(menu.district : str) : District
-    districts --> actions : District
-
-    actions -> district : delivery_fee_to(customer.address.district : str) : Decimal
-    district -> district : distance_to(target_district : str) : float
-    district --> actions : delivery_fee : Decimal
-
-    actions -> order : <<create>> Order(customer_id, restaurant_id, address_copy, payment_method, lines, delivery_fee, PLACED, at)
-    note over order
-      Address is cloned.
-      Status = OrderStatus.PLACED; placed_at = at.
-    end note
-
-
-
-    group Save order, lines, and clear cart (BR-6, BR-18)
-      actions -> orders : add(order : Order) : int
-      orders --> actions : order_id : int
-
-      actions -> cart : clear() : None
-
-      actions -> carts : save(cart : Cart) : None
-      opt Database write fails
-        actions --> routes : restore, raise ServiceUnavailable
-        routes --> customer : 503 {"detail": "Could not save order."}
-      end
-    end
-
-    actions --> routes : Order
-    routes -> routes : OrderOut.from_domain(order : Order) : OrderOut
-    routes --> customer : 201 OrderOut {orderId, PLACED, lines, subtotal, deliveryFee, total, deliveryAddress}
-
-
-
-  else Catalog refuses with 404 (unknown restaurant)
-    cactions --> croutes : refusal
-    croutes --> gw : 404 {"detail": "Restaurant isn't found"}
-    gw --> actions : raise GatewayNotFoundNotFound
-    actions --> routes : raise NotFound
-    routes --> customer : 404 {"detail": "Restaurant isn't found"}
-
-
-    
-  else Catalog does not answer (timeout)
-    gw --> actions : raise GatewayUnavailable
-    actions --> routes : Unavailable
-    routes --> customer : 503 {"detail": "Catalog is unavailable."}
-  end
-
-
-
-else Catalog reports closed (200, isOpen = false) or unknown (404)
-  actions --> routes : raise Conflict or NotFound
-  routes --> customer : 409 or 404 {"detail": "error details.."}
-
-
-
-else Catalog does not answer (timeout)
-  gw --> actions : raise GatewayUnavailable
-  actions --> routes : Unavailable
-  routes --> customer : 503 {"detail": "Catalog is unavailable."}
-end
-
-
-
-
-
-note over customer
-  NotFound: 404
-  Conflict & GatewayRefused: 409
-  GatewayUnavailable: 503
-  Every refusal is logged in logs/ordering.log.
-end note
-
-
-
-== Failure scenario 1 - Catalog is not called ==
-
-customer -> routes : POST /customers/{id}/orders
-routes -> actions : place_order(customer_id : str, payment_method : str) : Order
-
-alt customer unknown
-  actions --> routes : raise NotFound
+routes -> shopping : place_order(id : int) : Order
+shopping -> customers : get(id : int) : Customer
+break customer is unknown
+  customers --> shopping : raises NotFound
+  shopping --> routes : raises NotFound
   routes --> customer : 404 {"detail": "Customer not found."}
+end
+customers --> shopping : Customer (with address and cart)
+break cart is empty, or the address is missing (BR-4)
+  shopping --> routes : raises Conflict
+  routes --> customer : 409 {"detail": "Add an item to the cart first."}\nor {"detail": "Add a delivery address first."}
+end
+shopping -> clock : now() : datetime
+clock --> shopping : at
 
-else cart is empty, or customer has no delivery address (BR-4)
-  actions --> routes : raise Conflict
-  routes --> customer : 409 {"detail": "Add an item to the cart first."}
+== 2 - Ask Catalog for the opening status and the live menu (BR-10, BR-17) ==
+
+shopping -> shopping : open_menu(restaurant_id : str, at : datetime) : Menu
+shopping -> gw : is_open(restaurant_id : str, at : datetime) : bool
+gw -> croutes : GET /restaurants/{id}/open?at={at}
+break Catalog does not answer (timeout or connection failure, on either call)
+  gw --> shopping : raises GatewayUnavailable
+  shopping --> routes : raises GatewayUnavailable
+  routes --> customer : 503 {"detail": "Catalog is unavailable."}
+  note over shopping, gw : No order is created and the cart is unchanged.
+end
+croutes -> ccatalog : is_open(id : str, at : datetime) : bool
+ccatalog -> restaurants : get(id : str) : Restaurant
+break restaurant is unknown (on either call)
+  restaurants --> ccatalog : raises NotFound
+  ccatalog --> croutes : raises NotFound
+  croutes --> gw : 404 {"detail": "Restaurant not found."}
+  gw --> shopping : raises NotFound
+  shopping --> routes : raises NotFound
+  routes --> customer : 404 {"detail": "Restaurant not found."}
+end
+restaurants --> ccatalog : Restaurant
+ccatalog -> restaurant : is_open(at : datetime) : bool
+restaurant -> hours : is_open(at : datetime) : bool
+hours --> restaurant : bool
+restaurant --> ccatalog : bool
+ccatalog --> croutes : bool
+croutes --> gw : 200 OpenOut {restaurantId, at, open}
+gw --> shopping : bool
+break restaurant is closed (BR-10)
+  shopping --> routes : raises Conflict
+  routes --> customer : 409 {"detail": "The restaurant is closed."}
 end
 
-
-
-== Failure scenario 2 - Restaurant is unknown or closed ==
-
-customer -> routes : POST /customers/{id}/orders
-routes -> actions : place_order(customer_id : str, payment_method : str) : Order
-actions -> gw : is_open(restaurant_id : str, at : datetime) : bool
-gw -> croutes : GET /restaurants/{rid}/open?at={at}
-croutes -> cactions : is_open(id : str, at : datetime) : bool
-
-alt restaurant does not exist
-  cactions --> croutes : refusal (unknown restaurant)
-  croutes --> gw : 404 {"detail": "Restaurant doesn't exits."}
-  gw --> actions : raise GatewayNotFound
-  actions --> routes : raise NotFound
-  routes --> customer : 404 {"detail": "Restaurant doesn't exist."}
-
-else restaurant.is_open(at) == false (BR-10)
-  cactions -> restaurant : is_open(at : datetime) : bool
-  restaurant -> hours : is_open(at : datetime) : bool
-  hours --> restaurant : false
-  restaurant --> cactions : false
-  cactions --> croutes : false
-  croutes --> gw : 200 OpenOut {restaurantId, isOpen: false}
-  gw --> actions : false
-  actions --> routes : raise Conflict
-  routes --> customer : 409 {"detail": "The restaurant isn't open."}
-end
-
-
-
-== Failure scenario 3 - Cart item is missing or unavailable (BR-17) ==
-
-customer -> routes : POST /customers/{id}/orders
-routes -> actions : place_order(customer_id : str, payment_method : str) : Order
-actions -> gw : menu(restaurant_id : str) : CatalogMenu
-gw --> actions : CatalogMenu (item missing || available == false)
-actions --> routes : raise Conflict
-routes --> customer : 409 {"detail": "Remove the unavailable item first."}
-
-
-
-== Failure scenario 4 - Subtotal is below the minimum basket (BR-11) ==
-
-customer -> routes : POST /customers/{id}/orders
-routes -> actions : place_order(customer_id : str, payment_method : str) : Order
-
-note over actions
-  OrderLines are priced from Catalog's menu, not from cart values.
-  subtotal < menu.min_basket.
+shopping -> gw : menu(restaurant_id : str) : Menu
+gw -> croutes : GET /restaurants/{id}/menu
+croutes -> ccatalog : menu(id : str) : tuple[Restaurant, bool]
+ccatalog -> restaurants : get(id : str) : Restaurant
+restaurants --> ccatalog : Restaurant
+note over ccatalog, restaurant
+  Information Expert: Catalog owns the live prices and availability (BR-17).
+  The reply also carries the restaurant's district and minimum basket,
+  so Ordering can apply BR-11 and BR-12 without reading Catalog's data.
 end note
+ccatalog --> croutes : (Restaurant, open)
+croutes --> gw : 200 MenuOut {restaurant: {restaurantId, name, district,\ncuisine, open, minimumBasket}, categories}
+gw --> shopping : Menu
 
-actions --> routes : raise Conflict
-routes --> customer : 409 {"detail": "Subtotal is below the minimum basket."}
+== 3 - Calculate the fee and create the order (BR-5, BR-7, BR-11, BR-12) ==
 
+shopping -> shopping : fee(origin : str, address : Address) : Money
+shopping -> districts : get(name : str) : District
+districts --> shopping : District (of the restaurant)
+shopping -> district : delivery_fee_to(destination : str) : Money
+district -> district : distance_to(destination : str) : Decimal
+district --> shopping : fee : Money
 
+shopping -> buyer : place_order(menu : Menu, fee : Money, at : datetime) : Order
+buyer -> cart : refresh(menu : Menu) : None
+note over cart
+  Each line takes the current Item
+  from menu.require_item(item_id).
+end note
+break an item is no longer on the menu (404) or is unavailable (409, BR-17)
+  buyer --> shopping : raises NotFound or Conflict
+  shopping --> routes : raises NotFound or Conflict
+  routes --> customer : 404 or 409 {"detail": "Remove the unavailable item first."}
+end
+buyer -> cart : check_basket(minimum : Money) : None
+break subtotal is below the minimum basket, before the fee (BR-11)
+  cart --> buyer : raises Conflict
+  buyer --> shopping : raises Conflict
+  shopping --> routes : raises Conflict
+  routes --> customer : 409 {"detail": "Subtotal is below the minimum basket."}
+end
+buyer -> order ** : from_cart(customer : Customer, menu : Menu,\nfee : Money, at : datetime) : Order
+note over order
+  Creator: Order creates one frozen OrderLine for each
+  cart line. It copies the names, current prices, address
+  and fee (BR-7). status = PLACED, placed_at = at.
+end note
+order --> buyer : Order
+buyer --> shopping : Order
 
-== Failure scenario 5 - Catalog does not answer (timeout) ==
+== 4 - Save the order and clear the cart in one transaction (BR-6, BR-18) ==
 
-customer -> routes : POST /customers/{id}/orders
-routes -> actions : place_order(customer_id : str, payment_method : str) : Order
-actions -> gw : is_open(...) or menu(...)
-gw -> croutes : GET /restaurants/{rid}/open?at={at} or GET /restaurants/{rid}/menu
-note over croutes : timeout (> 2 s) or connection failure
-gw --> actions : raise GatewayUnavailable
-actions --> routes : raise GatewayUnavailable
-routes --> customer : 503 {"detail": "Catalog is unavailable."}
-
-
-
-== Failure scenario 6 - Database failure during save (BR-18) ==
-
-customer -> routes : POST /customers/{id}/orders
-routes -> actions : place_order(customer_id : str, payment_method : str) : Order
-actions -> orders : add(order : Order) : int
-
+shopping -> orders : insert_and_clear_cart(order : Order) : Order
 note over orders
-  INSERT into orders/order_lines or cart clear fails
-  restore the change done so no data is lost
+  Allocates the next order number, inserts the order and its lines
+  and clears the cart. If any write fails, everything is rolled back:
+  no order exists and the cart is unchanged.
 end note
+orders --> shopping : Order (with order_id)
+shopping --> routes : Order
+routes --> customer : 201 ReceiptOut {orderId, status, restaurant, deliveryAddress, lines,\nsubtotal, deliveryFee, total, placedAt, paymentMethod}
 
-orders --> actions : raise sqlite3.Error (restore)
-actions --> routes : raise ServiceUnavailable
-routes --> customer : 503 {"detail": "Could not save order. Cart was not cleared."}
+note over customer, shopping
+  NotFound: 404. Conflict: 409. GatewayUnavailable: 503.
+  A malformed ID is refused with 400 before Shopping is called.
+  The router logs every request and refusal in logs/ordering.log.
+end note
 
 legend bottom
+  Change log (I2 -> I3): HTTP calls to Catalog replace the shared Restaurant object, so Ordering copies the current menu data into the order.
+
   GRASP:
-  Controller = OrderActions / RestaurantActions
-  Information Expert = Cart, District, Order, OrderLine, Restaurant, OpeningHours,
+  Controller = Shopping / Catalog
+  Information Expert = Cart, District, Order, Restaurant, OpeningHours
+  Creator = Order (OrderLine)
   Protected Variations = CatalogGateway
 
   SOLID:

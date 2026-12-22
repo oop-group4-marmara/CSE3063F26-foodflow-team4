@@ -80,7 +80,7 @@ note over Gateway, DispatchAPI
     Each synchronous httpx call has a timeout.
 end note
 Gateway -[#185FA5]> DispatchAPI : **POST /assignments**\n{orderId, restaurantDistrict}
-break Delivery does not answer (see #174)
+break Delivery does not answer (see dsd-accept-order-delivery-down.puml)
     Gateway --> Order : GatewayUnavailable
     Order --> Actions : GatewayUnavailable
     Actions --> API : GatewayUnavailable
