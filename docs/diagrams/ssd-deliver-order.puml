@@ -30,7 +30,7 @@ opt Pick up order
     else Stale job for a CANCELLED or REJECTED order
         System --> Courier : 409 Job removed · check for a new assignment
     else Ordering does not answer
-        System --> Courier : 503 Pick-up not saved in Delivery · retry the same order
+        System --> Courier : 503 Pick-up not saved in Delivery\nRetry the same order
     end
 end
 
@@ -45,9 +45,9 @@ opt Deliver order
     else Missing courier or order
         System --> Courier : 404 Courier or order not found
     else Wrong courier, waiting order or wrong state
-        System --> Courier : 409 Only the assigned courier can deliver a picked-up order
+        System --> Courier : 409 Only the assigned courier can deliver\na picked-up order
     else Ordering does not answer
-        System --> Courier : 503 Delivery confirmation not saved locally · retry the same order
+        System --> Courier : 503 Delivery confirmation not saved locally\nRetry the same order
     end
 end
 

@@ -35,14 +35,14 @@ opt Place order
             end
         end
     else Preview unavailable
-        System --> Customer : 404 Missing customer or menu data · 503 Catalog unavailable
+        System --> Customer : 404 Missing customer or menu data\n503 Catalog unavailable
     end
 end
 
 opt My orders
     Customer -> System : **listMyOrders**()\nGET /customers/{id}/orders
     alt History available
-        System --> Customer : 200 OrderView[] · receipts, status and courierId if assigned
+        System --> Customer : 200 OrderView[] · receipts, status\nand courierId if assigned
     else Refused
         System --> Customer : 404 Unknown customer · 503 Delivery unavailable\nwhen an assignment lookup is needed
     end
@@ -53,7 +53,7 @@ opt Cancel order
     alt Customer owns a PLACED order
         System --> Customer : 200 Status · orderId, CANCELLED
     else Refused
-        System --> Customer : 404 Outside this customer's orders · 409 No longer PLACED
+        System --> Customer : 404 Outside this customer's orders\n409 No longer PLACED
     end
 end
 

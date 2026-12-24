@@ -23,8 +23,10 @@ end
 
 opt Owner logged in
     note over Owner, System
-        Catalog checks X-Restaurant-Id against {id}.
-        404 means the restaurant or item is missing or out of scope.
+        Show menu (GET) needs no owner header.
+        Catalog checks X-Restaurant-Id against {id}
+        only for menu writes (POST and PATCH).
+        A missing or out-of-scope item returns 404.
     end note
 
     loop While managing this menu

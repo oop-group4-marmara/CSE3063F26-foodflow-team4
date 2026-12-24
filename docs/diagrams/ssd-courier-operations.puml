@@ -44,10 +44,14 @@ loop While logged in
         Courier -> System : **showActiveOrder**()\nGET /couriers/{id}/job
         alt Active job
             System --> Courier : 200 CurrentJob · job status, orderStatus,\nrestaurant and delivery address
+            note over Courier, System
+                If orderStatus is CANCELLED or REJECTED,
+                attempt pick-up to clear the stale job (CO8).
+            end note
         else No job
             System --> Courier : 200 CurrentJob · job = null
         else Order details unavailable
-            System --> Courier : 409 Order lookup refused · 503 Ordering unavailable
+            System --> Courier : 409 Order lookup refused\n503 Ordering unavailable
         end
     end
 end

@@ -19,7 +19,7 @@ alt Register a new customer
     alt New e-mail and valid details
         System --> Customer : 201 Customer · customerId, name, email, address
     else Refused
-        System --> Customer : 400 Invalid details or district · 409 E-mail already registered
+        System --> Customer : 400 Invalid details or district\n409 E-mail already registered
     end
 else Continue with an existing e-mail
     Customer -> System : **loginCustomer**(email)\nPOST /customers/login

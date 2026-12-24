@@ -4,7 +4,7 @@
 
 ## Reading the contracts
 
-Each system sequence diagram (SSD) shows an actor interacting with FoodFlow as one system. The first line of each request names the event from the [use case](use-cases.md). The second gives the console client's HTTP request. The [service design](service-decomposition.md#http-calls) covers calls between services.
+Each system sequence diagram (SSD) shows an actor interacting with FoodFlow as one system. The first line of each request names the system event for the [use case](use-cases.md) step. The second gives the console client's HTTP request. The [service design](service-decomposition.md#http-calls) covers calls between services.
 
 | Actor | Use case and SSD | Contracts | API |
 | --- | --- | --- | --- |
@@ -90,7 +90,7 @@ Only orders that reached acceptance require a courier lookup. This includes late
 
 ### CO4 · Sign in and manage the menu (UC11)
 
-**Preconditions.** Catalog verifies the restaurant ID and PIN. After login the client sends that restaurant ID in `X-Restaurant-Id` on every owner request in CO4–CO6. New items need a non-blank name and category. Prices must be positive. An edit targets an item on that restaurant's menu.
+**Preconditions.** Catalog verifies the restaurant ID and PIN at login. Catalog checks `X-Restaurant-Id` against the restaurant in the path only for menu writes (`POST` and `PATCH`). **Show menu** uses the same `GET` that Ordering calls for customer menus. This read requires no owner header. New items need a non-blank name and category. Prices must be positive. An edit targets an item on that restaurant's menu.
 
 | System event | Request | Postconditions |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ Catalog saves live values for later menu reads, cart refreshes and checkout. Pla
 
 ### CO5 · List open orders, accept or reject (UC12)
 
-**Preconditions.** The owner is signed in for this restaurant (CO4). Only a `PLACED` order of that restaurant can be accepted or rejected. Acceptance requires 5–90 whole minutes and rejection requires a non-blank reason (BR-13, BR-14).
+**Preconditions.** The owner is signed in for this restaurant (CO4). Ordering checks `X-Restaurant-Id` on every owner request in CO5 and CO6. Only a `PLACED` order of that restaurant can be accepted or rejected. Acceptance requires 5–90 whole minutes and rejection requires a non-blank reason (BR-13, BR-14).
 
 | System event | Request | Postconditions |
 | --- | --- | --- |
@@ -116,7 +116,7 @@ Catalog saves live values for later menu reads, cart refreshes and checkout. Pla
 
 **Dispatch (BR-15, BR-16).** Delivery assigns the nearest online courier without a job, measured from their current district to the restaurant. The lowest courier ID breaks ties. With no eligible courier, Delivery queues the order. Either reply permits Ordering to save acceptance.
 
-**Refusals and recovery.** Invalid minutes or a blank reason give 400. An unknown or out-of-scope order gives 404. An order outside `PLACED` gives 409, including when a concurrent change wins.
+**Refusals and recovery.** An invalid `status` filter on the order list returns 400. Invalid minutes or a blank reason also give 400. An unknown or out-of-scope order gives 404. An order outside `PLACED` gives 409, including when a concurrent change wins.
 
 If Delivery does not answer, Ordering returns 503 without saving acceptance or preparation details. The owner can refresh with `GET /restaurants/{id}/orders?status=PLACED`, which needs no courier lookup. Retry only if still `PLACED`, using the same order ID so Delivery reuses any existing job or queue entry. The unfiltered list can return 503 when an assignment lookup is needed.
 
@@ -143,7 +143,9 @@ If Delivery does not answer, Ordering returns 503 without saving acceptance or p
 | `goOffline()` | `POST /couriers/{id}/offline` | 200 `Courier`. The courier is offline and ineligible for assignments. |
 | `showActiveOrder()` | `GET /couriers/{id}/job` | 200 `CurrentJob`. An idle courier sees `job = null`. An assigned courier sees the job, order status, restaurant and delivery address. |
 
-An `ASSIGNED` job can refer to an `ACCEPTED` or `READY` order. The courier checks `orderStatus` for readiness. Login, availability changes and an empty job lookup work while Ordering is down.
+For an `ASSIGNED` job, **Show active order** displays `orderStatus`. The courier waits while the order is `ACCEPTED` and can pick it up when it is `READY`. If the status is `CANCELLED` or `REJECTED`, the courier must attempt pick-up to clear the stale job (CO8) before going offline or receiving another assignment.
+
+Login, availability changes and an empty job lookup work while Ordering is down.
 
 **Refusals.** A wrong PIN gives 400 and an unknown courier gives 404. Repeating the current online state or going offline with a job gives 409. For an active job, an order lookup refusal gives 409 and an unavailable Ordering service gives 503.
 

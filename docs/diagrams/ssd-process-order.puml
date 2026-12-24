@@ -25,8 +25,10 @@ loop While processing orders
         Owner -> System : **listOpenOrders**(status?)\nGET /restaurants/{id}/orders\nOptional filter · ?status=PLACED
         alt Orders available
             System --> Owner : 200 OrderView[] · number, lines, total, district,\nstatus and courierId if assigned, or an empty list
+        else Invalid status filter
+            System --> Owner : 400 Choose a valid order status or omit the filter
         else Delivery unavailable for an assignment lookup
-            System --> Owner : 503 Delivery unavailable · refresh PLACED orders
+            System --> Owner : 503 Delivery unavailable\nRefresh PLACED orders
         end
     else Accept order
         Owner -> System : **acceptOrder**(orderId, prepMinutes)\nPOST /orders/{id}/accept  {prepMinutes}
@@ -41,7 +43,7 @@ loop While processing orders
         end
     else Reject order
         Owner -> System : **rejectOrder**(orderId, reason)\nPOST /orders/{id}/reject  {reason}
-        System --> Owner : 200 Status · orderId, REJECTED\nor 400 Reason required · 404 Order not found · 409 Not PLACED
+        System --> Owner : 200 Status · orderId, REJECTED\nor 400 Reason required\n404 Order not found · 409 Not PLACED
     else Mark order ready
         Owner -> System : **markOrderAsReady**(orderId)\nPOST /orders/{id}/ready
         System --> Owner : 200 Status · orderId, READY\nor 404 Order not found · 409 Not ACCEPTED
