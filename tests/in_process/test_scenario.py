@@ -103,12 +103,10 @@ def _delivery_store():
 
 @pytest.fixture
 def services():
-    # Skip only absent modules on the skeleton. Errors inside them must still fail.
+    # Skip absent controllers. Import errors inside a controller must still fail.
     ports = {
-        178: "foodflow_ordering.domain.gateways",
         179: "foodflow_catalog.domain.catalog",
         180: "foodflow_ordering.domain.shopping",
-        181: "foodflow_ordering.domain.order_actions",
         182: "foodflow_delivery.domain.delivery_desk",
     }
     missing = [
