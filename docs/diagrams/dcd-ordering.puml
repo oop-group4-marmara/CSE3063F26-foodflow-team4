@@ -228,8 +228,10 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
     + job(id: int): Order
     + picked_up(id: int): Order
     + delivered(id: int): Order
-    - for_owner(id: int, owner_id: str): Order
-    - view(order: Order): OrderView
+    - _transition(original: Order): Iterator[Order]
+    - _for_owner(id: int, owner_id: str): Order
+    - _sorted_views(orders: list[Order]): list[OrderView]
+    - _view(order: Order): OrderView
   }
 
   class Customer <<dataclass>> {
@@ -283,7 +285,7 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
     - customer_id: int
     - restaurant: RestaurantRef
     - delivery_address: Address
-    - lines: list[OrderLine]
+    - lines: tuple[OrderLine, ...]
     - delivery_fee: Money
     - payment_method: Literal["CASH_ON_DELIVERY"]
     - status: OrderStatus
@@ -294,13 +296,13 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
     + {static} from_cart(customer: Customer, menu: Menu, fee: Money, at: datetime): Order
     + subtotal(): Money
     + total(): Money
+    + require_id(): int
     + cancel(customer_id: int): None
     + accept(prep_minutes: int, delivery: DeliveryGateway, clock: Clock): str | None
     + reject(reason: str): None
     + mark_ready(): None
     + mark_picked_up(): None
     + mark_delivered(): None
-    - require_status(expected: OrderStatus): None
   }
   class OrderLine <<frozen dataclass>> {
     + item_id: str
@@ -317,6 +319,9 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
     DELIVERED
     REJECTED
     CANCELLED
+    --
+    + is_open: bool
+    + require_transition_to(target: OrderStatus): None
   }
   class OrderView <<frozen dataclass>> {
     + order: Order
@@ -355,7 +360,7 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
 
   note right of Order
     **GRASP Information Expert / Creator**
-    Order copies names and prices and guards transitions.
+    Order copies names and prices. OrderStatus checks transitions.
     For acceptance, check PLACED and 5–90 minutes,
     then call assign before changing any field.
     A null courier means waiting. A timeout skips the save.
@@ -505,7 +510,7 @@ legend bottom
   **High Cohesion**   SqliteOrderRepository assigns an increasing ID, writes the order and clears the cart in one transaction.
   **BR-14**   OrderActions captures expected_status before the transition. OrderRepository.save updates only a matching order ID and status.
   **Conflict**   If the update affects zero rows, the repository raises OrderStatusConflict. The API returns HTTP 409.
-  **Low Coupling**   Both HTTP clients return local types and raise GatewayUnavailable on timeout or connection failure. HttpCatalogClient raises NotFound on a 404.
+  **Low Coupling**   Both HTTP clients return local types and raise GatewayUnavailable on timeout or connection failure. Both raise NotFound on a 404.
   **API**   Pydantic maps Python fields to camelCase JSON. ValueError maps to HTTP 400, NotFound to 404, Conflict to 409 and GatewayUnavailable to 503.
   **Clock**   main.py injects a clock starting at FOODFLOW_TIME or system time. Tests use a fixed clock.
 endlegend
