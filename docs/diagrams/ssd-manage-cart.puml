@@ -1,0 +1,58 @@
+@startuml ssd-manage-cart
+title FoodFlow · Manage cart\n<size:13>Iteration 3 · D1 · UC5 · CO1</size>
+
+hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam sequence {
+    ArrowColor #334155
+    LifeLineBorderColor #94A3B8
+    GroupBorderColor #64748B
+    GroupBackgroundColor #F1F5F9
+}
+
+actor Customer
+participant ":FoodFlow" as System #EAF2FA
+
+note over Customer, System
+    Ordering uses the current customerId as {id}.
+    The customer selects items from a restaurant menu.
+end note
+
+loop While shopping
+    alt Add an item to the cart
+        Customer -> System : **addItem**(restaurantId, itemId, quantity)\nPOST /customers/{id}/cart/items
+        alt Item added or merged
+            System --> Customer : 200 Cart · lines, subtotal, delivery fee and total
+        else Invalid quantity or unknown resource
+            System --> Customer : 400 Added or merged quantity outside 1–20\n404 Unknown customer, restaurant or item
+        else Rule conflict
+            System --> Customer : 409 Closed restaurant, unavailable item\nor another restaurant in the cart
+        else Catalog unavailable
+            System --> Customer : 503 Cart unchanged · try again
+        end
+    else View cart
+        Customer -> System : **viewCart**()\nGET /customers/{id}/cart
+        alt Cart available
+            System --> Customer : 200 Cart · current prices and availability,\nor an empty cart with zero amounts
+        else Refused
+            System --> Customer : 404 Missing customer or menu data\n503 Catalog unavailable for a non-empty cart
+        end
+    else Change a quantity
+        Customer -> System : **changeQuantity**(itemId, quantity)\nPATCH /customers/{id}/cart/items/{itemId}
+        System --> Customer : 204 Quantity replaced · 400 Expected 1–20\n404 Unknown customer or line
+    else Remove an item
+        Customer -> System : **removeItem**(itemId)\nDELETE /customers/{id}/cart/items/{itemId}
+        System --> Customer : 204 Line removed · 404 Unknown customer or line
+    else Empty the cart
+        Customer -> System : **clearCart**()\nDELETE /customers/{id}/cart
+        System --> Customer : 204 Cart cleared · 404 Unknown customer
+    end
+end
+
+legend bottom
+    **Change log · I2 → I3**
+    This new SSD separates live menu checks from cart edits.
+    A customer can remove an unavailable item even when Catalog is down.
+endlegend
+@enduml

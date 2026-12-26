@@ -85,7 +85,7 @@ Operation contracts: `contracts.md`.
 
 - The item and the quantity are typed as identifiers.
 - The Restaurants and their reference data come from `restaurants.json`; menu changes are stored in the SQLite database. (BR-18)
-- The cart is kept only while the program runs; it is not saved.
+- Ordering saves the cart with the Customer and restores it after a restart. (BR-18)
 - The cart is shown as a console table; the delivery fee is computed from the distance between the districts. (BR-12)
 
 **Frequency of occurrence**

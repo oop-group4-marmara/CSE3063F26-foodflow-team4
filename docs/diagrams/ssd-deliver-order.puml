@@ -1,38 +1,59 @@
 @startuml ssd-deliver-order
-
-title FoodFlow - SSD: Deliver Order (Iteration 2)
+title FoodFlow · Pick up and deliver an order\n<size:13>Iteration 3 · D1 · UC14 · CO8</size>
 
 hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam sequence {
+    ArrowColor #334155
+    LifeLineBorderColor #94A3B8
+    GroupBorderColor #64748B
+    GroupBackgroundColor #F1F5F9
+}
 
 actor Courier
-participant ":System" as System
+participant ":FoodFlow" as System #EAF2FA
 
-Courier -> System : pickUpOrder(orderNumber : int)
-activate System
-alt Courier has no job
-    System --> Courier : refused: no job to pick up
-else order is assigned to another courier
-    System --> Courier : refused: only the assigned courier can pick up the order
-else order is not READY
-    System --> Courier : refused: pick-up requires READY
-else order is picked up
-    System --> Courier : status PICKED_UP, delivery address
-end
-deactivate System
+note over Courier, System
+    Delivery uses the logged-in courierId as {id}.
+    Show active order (CO7) shows whether the order is READY.
+end note
 
-Courier -> System : deliverOrder(orderNumber : int)
-activate System
-alt order is assigned to another courier
-    System --> Courier : refused: only the assigned courier can deliver the order
-else order is not PICKED_UP
-    System --> Courier : refused: only a picked-up order can be delivered
-else order is delivered
-    alt an order is waiting
-        System --> Courier : status DELIVERED, new district, next assigned order
-    else no order is waiting
-        System --> Courier : status DELIVERED, new district, no job
+opt Pick up order
+    Courier -> System : **pickUpOrder**(orderId)\nPOST /couriers/{id}/pickup/{orderId}
+    alt Assigned courier and READY order, or successful replay
+        System --> Courier : 200 Job · PICKED_UP
+    else Missing courier or order
+        System --> Courier : 404 Courier or order not found
+    else Wrong courier, waiting order or wrong state
+        System --> Courier : 409 Check the assignment and order status
+    else Stale job for a CANCELLED or REJECTED order
+        System --> Courier : 409 Job removed · check for a new assignment
+    else Ordering does not answer
+        System --> Courier : 503 Pick-up not saved in Delivery\nRetry the same order
     end
 end
-deactivate System
 
+opt Deliver order
+    Courier -> System : **deliverOrder**(orderId)\nPOST /couriers/{id}/deliver/{orderId}
+    alt Assigned courier and PICKED_UP order, or successful replay
+        System --> Courier : 200 Job · DELIVERED
+        note over Courier, System
+            On completion, the courier moves to the delivery district.
+            Show active order reveals the next job, if any.
+        end note
+    else Missing courier or order
+        System --> Courier : 404 Courier or order not found
+    else Wrong courier, waiting order or wrong state
+        System --> Courier : 409 Only the assigned courier can deliver\na picked-up order
+    else Ordering does not answer
+        System --> Courier : 503 Delivery confirmation not saved locally\nRetry the same order
+    end
+end
+
+legend bottom
+    **Change log · I2 → I3**
+    A lost reply can lead to a repeat request. Delivery returns the job
+    again so the courier can confirm success without a second handover.
+endlegend
 @enduml

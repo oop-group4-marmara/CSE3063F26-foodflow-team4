@@ -1,41 +1,64 @@
 @startuml ssd-courier-operations
-
-title FoodFlow - SSD: Go Online/Offline (Iteration 2)
+title FoodFlow · Courier availability and current job\n<size:13>Iteration 3 · D1 · UC13–UC14 · CO7</size>
 
 hide footbox
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam sequence {
+    ArrowColor #334155
+    LifeLineBorderColor #94A3B8
+    GroupBorderColor #64748B
+    GroupBackgroundColor #F1F5F9
+}
 
 actor Courier
-participant ":System" as System
+participant ":FoodFlow" as System #EAF2FA
 
-Courier -> System : loginCourier(courierId : String, pin : String)
-activate System
-alt courier id or PIN is wrong
-    System --> Courier : refused: wrong courier id or PIN
-else login is correct
-    System --> Courier : name, district, online state, current job
-    deactivate System
+Courier -> System : **loginCourier**(courierId, pin)\nPOST /couriers/login
+alt Courier identified
+    System --> Courier : 200 Courier · courierId, name, district,\nonline and currentOrderId (possibly null)
+else Login refused
+    System --> Courier : 400 Invalid ID or PIN · 404 Unknown courier
+end
 
-    loop while the Courier changes the online state
-        alt go online (online = true)
-            Courier -> System : setOnlineStatus(online : boolean)
-            activate System
-            alt an order is waiting and the Courier has no job
-                System --> Courier : status online, assigned order (oldest waiting order)
-            else no order is waiting
-                System --> Courier : status online, no job
-            end
-            deactivate System
-        else go offline (online = false)
-            Courier -> System : setOnlineStatus(online : boolean)
-            activate System
-            alt Courier has a job
-                System --> Courier : refused: finish the current job before going offline
-            else Courier has no job
-                System --> Courier : status offline
-            end
-            deactivate System
+note over Courier, System : Delivery uses the signed-in courierId as {id}.
+
+loop While logged in
+    alt Go online
+        Courier -> System : **goOnline**()\nPOST /couriers/{id}/online
+        alt Oldest waiting order assigned
+            System --> Courier : 200 Courier · online, currentOrderId
+        else Empty queue
+            System --> Courier : 200 Courier · online, currentOrderId = null
+        else Already online
+            System --> Courier : 409 Already online
+        end
+    else Go offline
+        Courier -> System : **goOffline**()\nPOST /couriers/{id}/offline
+        alt Online without a job
+            System --> Courier : 200 Courier · offline
+        else Refused
+            System --> Courier : 409 Already offline or holding an active job
+        end
+    else Show active order
+        Courier -> System : **showActiveOrder**()\nGET /couriers/{id}/job
+        alt Active job
+            System --> Courier : 200 CurrentJob · job status, orderStatus,\nrestaurant and delivery address
+            note over Courier, System
+                If orderStatus is CANCELLED or REJECTED,
+                attempt pick-up to clear the stale job (CO8).
+            end note
+        else No job
+            System --> Courier : 200 CurrentJob · job = null
+        else Order details unavailable
+            System --> Courier : 409 Order lookup refused\n503 Ordering unavailable
         end
     end
 end
 
+legend bottom
+    **Change log · I2 → I3**
+    Delivery handles availability locally, even while Ordering is down.
+    Show active order needs Ordering only when the courier has a job.
+endlegend
 @enduml
