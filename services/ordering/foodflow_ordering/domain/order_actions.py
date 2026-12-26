@@ -25,8 +25,7 @@ class OrderActions:
 
     def history(self, id: int) -> list[OrderView]:
         self.customers.get(id)
-        orders = self.orders.by_customer(id)
-        return [self._view(order) for order in sorted(orders, key=Order.require_id)]
+        return self._sorted_views(self.orders.by_customer(id))
 
     def cancel(self, id: int, customer_id: int) -> Order:
         with self._transition(self.orders.get(id)) as order:
@@ -41,7 +40,7 @@ class OrderActions:
         orders = self.orders.by_restaurant(id, status)
         if status is None:
             orders = [order for order in orders if order.status.is_open]
-        return [self._view(order) for order in orders]
+        return self._sorted_views(orders)
 
     def accept(self, id: int, owner_id: str, prep_minutes: int) -> OrderView:
         with self._transition(self._for_owner(id, owner_id)) as order:
@@ -84,6 +83,9 @@ class OrderActions:
         if order.restaurant.restaurant_id != owner_id:
             raise NotFound("Order")
         return order
+
+    def _sorted_views(self, orders: list[Order]) -> list[OrderView]:
+        return [self._view(order) for order in sorted(orders, key=Order.require_id)]
 
     def _view(self, order: Order) -> OrderView:
         courier_id = None

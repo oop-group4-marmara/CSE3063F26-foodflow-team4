@@ -1,16 +1,23 @@
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 from decimal import Decimal
-from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
 
+from foodflow_ordering.domain.catalog_types import Item, Listing, Menu, RestaurantRef
 from foodflow_ordering.domain.clock import Clock
 from foodflow_ordering.domain.district import District
 from foodflow_ordering.domain.errors import Conflict, GatewayUnavailable, NotFound
 from foodflow_ordering.domain.money import Money
 from foodflow_ordering.domain.order import Order, OrderLine
 from foodflow_ordering.domain.order_status import OrderStatus
+
+from .fakes import (
+    FakeAddress,
+    FakeCart,
+    FakeCartLine,
+    FakeCustomer,
+    FakeDeliveryGateway,
+)
 
 
 @pytest.mark.parametrize(
@@ -38,36 +45,16 @@ def test_unknown_district_has_no_default_fee() -> None:
 
 
 @pytest.fixture
-def checkout():
-    restaurant = SimpleNamespace(
-        restaurant_id="R01", name="Kebapçı Mehmet", district="Kadıköy"
-    )
-    item = SimpleNamespace(
-        item_id="A", name="Ayran", price=Money(Decimal("25.00")), available=True
-    )
-    meal = SimpleNamespace(
-        item_id="B", name="Köfte", price=Money(Decimal("100.00")), available=True
-    )
-    menu = SimpleNamespace(
-        listing=SimpleNamespace(restaurant=restaurant),
-        require_item={"A": item, "B": meal}.__getitem__,
-    )
-    old_item = SimpleNamespace(
-        item_id="A", name="Old name", price=Money(Decimal("20.00"))
-    )
-    cart = SimpleNamespace(
-        restaurant_id="R01",
-        lines=[
-            SimpleNamespace(item=old_item, quantity=2),
-            SimpleNamespace(item=meal, quantity=1),
-        ],
-    )
-    customer = SimpleNamespace(
-        customer_id=7,
-        address=SimpleNamespace(district="Kadıköy", street="Moda"),
-        cart=cart,
-    )
-    return customer, menu
+def checkout() -> tuple[FakeCustomer, Menu]:
+    restaurant = RestaurantRef("R01", "Kebapçı Mehmet", "Kadıköy")
+    listing = Listing(restaurant, "Turkish", True, Money(Decimal("150.00")))
+    ayran = Item("A", "Ayran", Money(Decimal("25.00")), True)
+    meal = Item("B", "Köfte", Money(Decimal("100.00")), True)
+    menu = Menu(listing, {"Drinks": [ayran], "Main": [meal]})
+
+    old_item = replace(ayran, name="Old name", price=Money(Decimal("20.00")))
+    cart = FakeCart("R01", [FakeCartLine(old_item, 2), FakeCartLine(meal, 1)])
+    return FakeCustomer(7, FakeAddress("Kadıköy", "Moda"), cart), menu
 
 
 def test_receipt_keeps_current_menu_and_cart_values(
@@ -86,10 +73,12 @@ def test_receipt_keeps_current_menu_and_cart_values(
 
     customer.cart.lines[0].quantity = 10
     customer.cart.lines.clear()
-    customer.address.street = "Changed address"
-    menu.listing.restaurant.name = "New restaurant name"
-    menu.require_item("A").name = "New name"
-    menu.require_item("A").price = Money(Decimal("42.50"))
+    customer.address = FakeAddress("Kadıköy", "Changed address")
+    renamed = replace(menu.listing.restaurant, name="New restaurant name")
+    menu.listing = replace(menu.listing, restaurant=renamed)
+    menu.categories["Drinks"][0] = replace(
+        menu.require_item("A"), name="New name", price=Money(Decimal("42.50"))
+    )
 
     assert order.restaurant.restaurant_id == "R01"
     assert order.restaurant.name == "Kebapçı Mehmet"
@@ -105,11 +94,19 @@ def test_receipt_keeps_current_menu_and_cart_values(
 
 def test_unavailable_item_leaves_cart_intact(checkout, fixed_clock: Clock) -> None:
     customer, menu = checkout
-    menu.require_item("B").available = False
+    menu.categories["Main"][0] = replace(menu.require_item("B"), available=False)
     with pytest.raises(Conflict, match="unavailable"):
         Order.from_cart(customer, menu, Money(Decimal("29.00")), fixed_clock.now())
     assert [line.quantity for line in customer.cart.lines] == [2, 1]
     assert customer.cart.lines[0].item.name == "Old name"
+
+
+def test_missing_menu_item_leaves_cart_intact(checkout, fixed_clock: Clock) -> None:
+    customer, menu = checkout
+    del menu.categories["Main"]
+    with pytest.raises(NotFound, match="Item"):
+        Order.from_cart(customer, menu, Money(Decimal("29.00")), fixed_clock.now())
+    assert [line.item.item_id for line in customer.cart.lines] == ["A", "B"]
 
 
 @pytest.mark.parametrize("km", [Decimal(-1), Decimal("NaN"), Decimal("Infinity")])
@@ -168,18 +165,18 @@ def test_checkout_requires_nonempty_cart_from_menu_restaurant(
 def test_unnumbered_order_cannot_be_dispatched(checkout, fixed_clock: Clock) -> None:
     customer, menu = checkout
     order = Order.from_cart(customer, menu, Money(Decimal("29.00")), fixed_clock.now())
-    delivery = Mock()
+    delivery = FakeDeliveryGateway()
     with pytest.raises(Conflict, match="order number"):
         order.accept(20, delivery, fixed_clock)
-    delivery.assign.assert_not_called()
+    assert delivery.calls == []
 
 
 def make_order(clock: Clock, status: OrderStatus = OrderStatus.PLACED) -> Order:
     return Order(
         order_id=42,
         customer_id=7,
-        restaurant=SimpleNamespace(restaurant_id="R01", district="Kadıköy"),
-        delivery_address=SimpleNamespace(district="Üsküdar", street="Sahil"),
+        restaurant=RestaurantRef("R01", "Kebapçı Mehmet", "Kadıköy"),
+        delivery_address=FakeAddress("Üsküdar", "Sahil"),
         lines=[OrderLine("A", "Kebap", Money(Decimal("175.00")), 1)],
         delivery_fee=Money(Decimal("57.00")),
         placed_at=clock.now(),
@@ -203,7 +200,7 @@ def test_only_legal_order_transitions(
     current: OrderStatus, required: OrderStatus, target: OrderStatus, fixed_clock: Clock
 ) -> None:
     order = make_order(fixed_clock, current)
-    delivery = Mock()
+    delivery = FakeDeliveryGateway()
     commands = {
         OrderStatus.ACCEPTED: lambda: order.accept(20, delivery, fixed_clock),
         OrderStatus.REJECTED: lambda: order.reject("Sold out"),
@@ -221,24 +218,23 @@ def test_only_legal_order_transitions(
             commands[target]()
         assert order.status is current
         assert order.reason is order.accepted_at is order.prep_minutes is None
-        delivery.assign.assert_not_called()
+        assert delivery.calls == []
 
 
 @pytest.mark.parametrize("minutes", [4, 91, 5.0, 12.5, True, "20", None])
 def test_invalid_prep_time_refused_before_dispatch(minutes, fixed_clock: Clock) -> None:
     order = make_order(fixed_clock)
-    delivery = Mock()
+    delivery = FakeDeliveryGateway()
     with pytest.raises(ValueError):
         order.accept(minutes, delivery, fixed_clock)
-    delivery.assign.assert_not_called()
+    assert delivery.calls == []
     assert order.status is OrderStatus.PLACED
     assert order.accepted_at is order.prep_minutes is None
 
 
 def test_delivery_outage_leaves_order_unchanged(fixed_clock: Clock) -> None:
     order = make_order(fixed_clock)
-    delivery = Mock()
-    delivery.assign.side_effect = GatewayUnavailable("Delivery")
+    delivery = FakeDeliveryGateway(down=True)
     with pytest.raises(GatewayUnavailable):
         order.accept(20, delivery, fixed_clock)
     assert order.status is OrderStatus.PLACED

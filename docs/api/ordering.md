@@ -106,7 +106,7 @@ For example, if a customer cancels while acceptance waits for Delivery, the stor
 
 **Unavailable service.** A timeout or connection failure raises `GatewayUnavailable`. The API returns 503 without saving local changes. For example, when Delivery is down during acceptance, return `{"detail":"Delivery is unavailable. Refresh the order and retry if it is still PLACED."}`. A retry uses the same order number so Delivery can return an existing job or queue entry if its reply was lost. A Catalog outage during checkout leaves the cart intact and creates no order.
 
-**Order lists (F-15, F-31).** Filter locally first. Only orders with an acceptance time need a courier lookup. A null courier then means waiting. For `PLACED`, `REJECTED` and `CANCELLED`, return null without calling Delivery. The owner's `PLACED` list therefore works during a Delivery outage.
+**Order lists (F-15, F-31).** Filter locally first. Sort both customer and restaurant lists by order number, lowest first. Only orders with an acceptance time need a courier lookup. A null courier then means waiting. For `PLACED`, `REJECTED` and `CANCELLED`, return null without calling Delivery. The owner's `PLACED` list therefore works during a Delivery outage.
 
 **Persistence (BR-18).** Ordering uses parameterised `sqlite3` queries. The customer repository loads and saves each customer with their cart. On first start, Ordering seeds distances from its private copy of `districts.json`. On restart it restores its own SQLite data and continues order numbering. Damaged state stops startup with a clear error.
 

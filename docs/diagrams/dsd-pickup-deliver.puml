@@ -69,7 +69,7 @@ else Delivery's own rules pass, so Ordering is called
     orders --> actions : Order
     actions -> order : mark_picked_up() : None
     note right of order
-      require_status(READY): Ordering alone decides.
+      status.require_transition_to(PICKED_UP) requires READY.
       It answers from its stored order and never calls Delivery back.
     end note
     actions -> orders : save(order : Order, expected_status : OrderStatus) : None
@@ -122,7 +122,7 @@ else Delivery's own rules pass, so Ordering is called
     orders --> actions : Order
     actions -> order : mark_delivered() : None
     note right of order
-      require_status(PICKED_UP): Ordering alone decides.
+      status.require_transition_to(DELIVERED) requires PICKED_UP.
     end note
     actions -> orders : save(order : Order, expected_status : OrderStatus) : None
     actions --> oroutes : Order
