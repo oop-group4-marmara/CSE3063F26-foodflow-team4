@@ -31,19 +31,30 @@ def test_money_rounds_adds_and_multiplies() -> None:
     assert Money(Decimal("2.50")) * 3 == Money(Decimal("7.50"))
     with pytest.raises(ValueError):
         Money(Decimal("-1"))
+    with pytest.raises(ValueError):
+        Money(Decimal("1E+27"))
 
 
 def test_fake_catalog_serves_and_filters_menus(menu: Menu) -> None:
     catalog = FakeCatalogGateway({"R01": menu})
 
     assert catalog.restaurants(None, None) == [menu.listing]
-    assert catalog.restaurants("kebap", "Kadı") == [menu.listing]
+    assert catalog.restaurants("kebap", "KADIKÖY") == [menu.listing]
     assert catalog.restaurants("Pizza", None) == []
     assert catalog.restaurants(None, "Üsküdar") == []
     assert catalog.menu("R01") is menu
     assert catalog.is_open("R01", AT)
+    assert catalog.opening_checks == [("R01", AT)]
     with pytest.raises(NotFound):
         catalog.menu("R99")
+
+
+def test_fake_catalog_lists_restaurants_in_id_order(menu: Menu) -> None:
+    pizza = RestaurantRef("R02", "Pizza Roma", "Beşiktaş")
+    other = Menu(Listing(pizza, "Italian", True, Money(Decimal("200.00"))), {})
+    catalog = FakeCatalogGateway({"R02": other, "R01": menu})
+
+    assert catalog.restaurants(None, None) == [menu.listing, other.listing]
 
 
 def test_fake_catalog_can_be_down(menu: Menu) -> None:
@@ -68,6 +79,8 @@ def test_fake_delivery_repeats_the_first_assignment() -> None:
     assert delivery.assign(1002, "Kadıköy") is None
     assert delivery.courier_for(1001) == "C01"
     assert delivery.courier_for(1002) is None
+    with pytest.raises(NotFound, match="Order not found."):
+        delivery.courier_for(1003)
 
 
 def test_fake_delivery_can_be_down() -> None:
