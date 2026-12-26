@@ -1,6 +1,10 @@
+from __future__ import annotations
+
 from calendar import Day
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, time
+from types import MappingProxyType
 
 
 @dataclass(frozen=True)
@@ -28,10 +32,14 @@ class TimeRange:
 class OpeningHours:
     """A day without an interval is closed."""
 
-    schedule: dict[Day, TimeRange]
+    schedule: Mapping[Day, TimeRange]
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "schedule", dict(self.schedule))
+        object.__setattr__(self, "schedule", MappingProxyType(dict(self.schedule)))
+
+    def __deepcopy__(self, memo: dict[int, object]) -> OpeningHours:
+        # The value is immutable and Python cannot copy a read-only mapping.
+        return self
 
     def is_open(self, at: datetime) -> bool:
         day = Day(at.weekday())

@@ -33,6 +33,16 @@ class FakeRestaurants(RestaurantRepository):
         self.saves += 1
 
 
+class SharedRestaurants(FakeRestaurants):
+    """Return the stored instance and fail every save."""
+
+    def get(self, id: str) -> Restaurant:
+        return self.rows[id]
+
+    def save(self, restaurant: Restaurant) -> None:
+        raise OSError("Disk full.")
+
+
 def money(amount: str) -> Money:
     return Money(Decimal(amount))
 
@@ -224,7 +234,32 @@ def test_invalid_menu_changes_are_refused_and_not_saved(
     assert repository.saves == 0
 
 
-@pytest.mark.parametrize("amount", ["-1", "NaN", "Infinity"])
+# BR-17: a change that cannot be stored must not stay in memory.
+def test_failed_save_leaves_the_menu_unchanged(fixed_clock: Clock) -> None:
+    stored = restaurant("R03", "Burger Station", "American", "Şişli")
+    before = deepcopy(stored.menu)
+    catalog = Catalog(SharedRestaurants(stored), fixed_clock)
+
+    with pytest.raises(OSError):
+        catalog.add_item("R03", "R03", "Fries", "Side", money("90"))
+    assert stored.menu == before
+    with pytest.raises(OSError):
+        catalog.change_item("R03", "R03", "R03-01", money("999"), False)
+    assert stored.menu == before
+
+
+def test_schedule_is_read_only() -> None:
+    schedule = {Day.FRIDAY: TimeRange(time(11), time(23))}
+    friday = OpeningHours(schedule)
+    schedule.clear()
+
+    with pytest.raises((AttributeError, TypeError)):
+        friday.schedule.clear()
+    assert friday.is_open(datetime(2026, 11, 20, 12, 0))
+    assert deepcopy(friday) == friday
+
+
+@pytest.mark.parametrize("amount", ["-1", "NaN", "Infinity", "1E+27"])
 def test_money_refuses_invalid_amounts(amount: str) -> None:
     with pytest.raises(ValueError):
         money(amount)

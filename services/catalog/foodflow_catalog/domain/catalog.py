@@ -1,3 +1,4 @@
+from copy import deepcopy
 from datetime import datetime
 
 from .clock import Clock
@@ -70,4 +71,5 @@ class Catalog:
     def _for_owner(self, id: str, owner_id: str) -> Restaurant:
         if id != owner_id:
             raise NotFound("Restaurant")
-        return self._restaurants.get(id)
+        # Edit a copy so that a failed save leaves the stored restaurant unchanged.
+        return deepcopy(self._restaurants.get(id))
