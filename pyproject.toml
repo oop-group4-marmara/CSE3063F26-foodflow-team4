@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "foodflow"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "httpx",
+    "pytest",
+    "uvicorn",
+]
+
+[tool.setuptools.packages.find]
+where = [
+    "services/catalog",
+    "services/ordering",
+    "services/delivery",
+    "client",
+]
+include = ["foodflow_*"]
+namespaces = false
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib"
+pythonpath = [
+    "services/catalog",
+    "services/ordering",
+    "services/delivery",
+    "client",
+]
