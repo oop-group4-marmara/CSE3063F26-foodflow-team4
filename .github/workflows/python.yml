@@ -1,0 +1,36 @@
+name: Python CI with pytest
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+
+jobs:
+  pytest:
+    name: pytest (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: catalog
+            path: services/catalog
+          - name: ordering
+            path: services/ordering
+          - name: delivery
+            path: services/delivery
+          - name: in-process
+            path: tests
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python 3.12
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+        cache: pip
+        cache-dependency-path: pyproject.toml
+    - name: Install the services
+      run: python -m pip install -e .
+    - name: Run pytest
+      run: python -m pytest ${{ matrix.path }}
