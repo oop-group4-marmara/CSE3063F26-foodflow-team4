@@ -1,8 +1,24 @@
-from fastapi import FastAPI
+import sqlite3
+import sys
+from pathlib import Path
 
+from .api.app import create_app
 from .dal.clock import AppClock
-from .logging_config import configure_logging
+from .dal.restaurant_repository import SqliteRestaurantRepository
+from .domain.catalog import Catalog
+from .logging_config import configure_logging, project_root
 
-app = FastAPI(title="FoodFlow Catalog")
-app.state.clock = AppClock()
-app.state.logger = configure_logging()
+SEED = Path(__file__).parent / "data" / "restaurants.json"
+
+logger = configure_logging()
+try:
+    clock = AppClock()
+    database = project_root() / "data" / "state" / "catalog.db"
+    database.parent.mkdir(parents=True, exist_ok=True)
+    restaurants = SqliteRestaurantRepository(sqlite3.connect(database, check_same_thread=False))
+    restaurants.seed(SEED)
+except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
+    logger.error("Catalog did not start. %s", error)
+    sys.exit(f"Catalog did not start. {error}")
+
+app = create_app(Catalog(restaurants, clock), clock, logger)

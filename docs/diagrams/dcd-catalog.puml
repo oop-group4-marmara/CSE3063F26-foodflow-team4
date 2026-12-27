@@ -64,6 +64,7 @@ package "api  /  Pydantic responses" as Responses #F1F6FC {
 package "api  /  FastAPI and Pydantic" as API #F1F6FC {
   class RestaurantRoutes <<router>> {
     - catalog: Catalog
+    - clock: Clock
     + restaurants(cuisine: str | None, district: str | None): list[ListingOut]
     + menu(id: str): MenuOut
     + open(id: str, at: datetime | None): OpenOut
