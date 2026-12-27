@@ -505,7 +505,7 @@ legend bottom
   **High Cohesion**   SqliteOrderRepository assigns an increasing ID, writes the order and clears the cart in one transaction.
   **BR-14**   OrderActions captures expected_status before the transition. OrderRepository.save updates only a matching order ID and status.
   **Conflict**   If the update affects zero rows, the repository raises OrderStatusConflict. The API returns HTTP 409.
-  **Low Coupling**   Both HTTP clients return local types and raise GatewayUnavailable on timeout or connection failure. HttpCatalogClient raises NotFound on a 404.
+  **Low Coupling**   Both HTTP clients return local types and raise GatewayUnavailable on timeout or connection failure. Both raise NotFound on a 404.
   **API**   Pydantic maps Python fields to camelCase JSON. ValueError maps to HTTP 400, NotFound to 404, Conflict to 409 and GatewayUnavailable to 503.
   **Clock**   main.py injects a clock starting at FOODFLOW_TIME or system time. Tests use a fixed clock.
 endlegend
