@@ -3,21 +3,17 @@ from decimal import Decimal
 
 import pytest
 
+from foodflow_ordering.domain.cart import Cart, CartLine
 from foodflow_ordering.domain.catalog_types import Item, Listing, Menu, RestaurantRef
 from foodflow_ordering.domain.clock import Clock
+from foodflow_ordering.domain.customer import Address, Customer
 from foodflow_ordering.domain.district import District
 from foodflow_ordering.domain.errors import Conflict, GatewayUnavailable, NotFound
 from foodflow_ordering.domain.money import Money
 from foodflow_ordering.domain.order import Order, OrderLine
 from foodflow_ordering.domain.order_status import OrderStatus
 
-from .fakes import (
-    FakeAddress,
-    FakeCart,
-    FakeCartLine,
-    FakeCustomer,
-    FakeDeliveryGateway,
-)
+from .fakes import FakeDeliveryGateway
 
 
 @pytest.mark.parametrize(
@@ -45,7 +41,7 @@ def test_unknown_district_has_no_default_fee() -> None:
 
 
 @pytest.fixture
-def checkout() -> tuple[FakeCustomer, Menu]:
+def checkout() -> tuple[Customer, Menu]:
     restaurant = RestaurantRef("R01", "Kebapçı Mehmet", "Kadıköy")
     listing = Listing(restaurant, "Turkish", True, Money(Decimal("150.00")))
     ayran = Item("A", "Ayran", Money(Decimal("25.00")), True)
@@ -53,8 +49,10 @@ def checkout() -> tuple[FakeCustomer, Menu]:
     menu = Menu(listing, {"Drinks": [ayran], "Main": [meal]})
 
     old_item = replace(ayran, name="Old name", price=Money(Decimal("20.00")))
-    cart = FakeCart("R01", [FakeCartLine(old_item, 2), FakeCartLine(meal, 1)])
-    return FakeCustomer(7, FakeAddress("Kadıköy", "Moda"), cart), menu
+    cart = Cart("R01", [CartLine(old_item, 2), CartLine(meal, 1)])
+    return Customer(
+        7, "Ada", "ada@example.com", Address("Kadıköy", "Moda"), cart
+    ), menu
 
 
 def test_receipt_keeps_current_menu_and_cart_values(
@@ -73,7 +71,7 @@ def test_receipt_keeps_current_menu_and_cart_values(
 
     customer.cart.lines[0].quantity = 10
     customer.cart.lines.clear()
-    customer.address = FakeAddress("Kadıköy", "Changed address")
+    customer.address = Address("Kadıköy", "Changed address")
     renamed = replace(menu.listing.restaurant, name="New restaurant name")
     menu.listing = replace(menu.listing, restaurant=renamed)
     menu.categories["Drinks"][0] = replace(
@@ -176,7 +174,7 @@ def make_order(clock: Clock, status: OrderStatus = OrderStatus.PLACED) -> Order:
         order_id=42,
         customer_id=7,
         restaurant=RestaurantRef("R01", "Kebapçı Mehmet", "Kadıköy"),
-        delivery_address=FakeAddress("Üsküdar", "Sahil"),
+        delivery_address=Address("Üsküdar", "Sahil"),
         lines=[OrderLine("A", "Kebap", Money(Decimal("175.00")), 1)],
         delivery_fee=Money(Decimal("57.00")),
         placed_at=clock.now(),

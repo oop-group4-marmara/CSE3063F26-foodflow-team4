@@ -4,20 +4,21 @@ import pytest
 
 from foodflow_ordering.domain.catalog_types import RestaurantRef
 from foodflow_ordering.domain.clock import Clock
+from foodflow_ordering.domain.customer import Address, Customer
 from foodflow_ordering.domain.errors import Conflict, GatewayUnavailable, NotFound
 from foodflow_ordering.domain.money import Money
 from foodflow_ordering.domain.order import Order, OrderLine
 from foodflow_ordering.domain.order_actions import OrderActions
 from foodflow_ordering.domain.order_status import OrderStatus, OrderStatusConflict
 
-from .fakes import FakeAddress, FakeCustomer, FakeDeliveryGateway
+from .fakes import FakeDeliveryGateway
 
 
 class FakeCustomers:
-    def __init__(self, *customers: FakeCustomer) -> None:
+    def __init__(self, *customers: Customer) -> None:
         self.rows = {customer.customer_id: customer for customer in customers}
 
-    def get(self, id: int) -> FakeCustomer:
+    def get(self, id: int) -> Customer:
         if id not in self.rows:
             raise NotFound("Customer")
         return self.rows[id]
@@ -55,8 +56,11 @@ class FakeOrders:
 
 @pytest.fixture
 def actions(fixed_clock: Clock) -> OrderActions:
-    address = FakeAddress("Üsküdar", "Sahil")
-    customers = FakeCustomers(FakeCustomer(7, address), FakeCustomer(8, address))
+    address = Address("Üsküdar", "Sahil")
+    customers = FakeCustomers(
+        Customer(7, "Ada", "ada@example.com", address),
+        Customer(8, "Bora", "bora@example.com", address),
+    )
     r01 = RestaurantRef("R01", "Kebapçı Mehmet", "Kadıköy")
     r02 = RestaurantRef("R02", "Pizza Roma", "Beşiktaş")
 
