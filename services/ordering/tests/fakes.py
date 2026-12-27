@@ -1,9 +1,35 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from foodflow_ordering.domain.catalog_types import Listing, Menu
+from foodflow_ordering.domain.catalog_types import Item, Listing, Menu
 from foodflow_ordering.domain.errors import GatewayUnavailable, NotFound
 from foodflow_ordering.domain.gateways import CatalogGateway, DeliveryGateway
+
+
+# Checkout inputs until the customer and cart types from #180 are available.
+@dataclass(frozen=True)
+class FakeAddress:
+    district: str
+    street: str
+
+
+@dataclass
+class FakeCartLine:
+    item: Item
+    quantity: int
+
+
+@dataclass
+class FakeCart:
+    restaurant_id: str | None = None
+    lines: list[FakeCartLine] = field(default_factory=list)
+
+
+@dataclass
+class FakeCustomer:
+    customer_id: int | None
+    address: FakeAddress | None
+    cart: FakeCart = field(default_factory=FakeCart)
 
 
 @dataclass

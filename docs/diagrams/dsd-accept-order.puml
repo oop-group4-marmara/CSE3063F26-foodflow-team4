@@ -32,6 +32,7 @@ box "Ordering · 8002" #F1F6FC
     control "OrderActions" as Actions
     participant "orders\n: OrderRepository" as Orders
     entity "order\n: Order" as Order
+    participant "status\n: OrderStatus" as Status
     participant "delivery\n: DeliveryGateway" as Gateway
 end box
 box "Delivery · 8003" #F0F8F4
@@ -53,7 +54,7 @@ UI -[#185FA5]> API : **POST /orders/{id}/accept**\nX-Restaurant-Id: R01\n{"prepM
 activate API #DAEAFE
 API -> Actions : accept(id, owner_id,\nbody.prep_minutes)
 activate Actions #DAEAFE
-Actions -> Actions : for_owner(id, owner_id)
+Actions -> Actions : _for_owner(id, owner_id)
 Actions -> Orders : get(id)
 Orders --> Actions : order or not found
 break Missing order or wrong restaurant
@@ -63,7 +64,7 @@ break Missing order or wrong restaurant
 end
 Actions -> Order : accept(prep_minutes, delivery, clock)
 activate Order #DAEAFE
-Order -> Order : require_status(PLACED)
+Order -> Status : require_transition_to(ACCEPTED)
 break Invalid preparation time (BR-13) or state (BR-14)
     Order --> Actions : Refuse before dispatch
     Actions --> API : Invalid time or state

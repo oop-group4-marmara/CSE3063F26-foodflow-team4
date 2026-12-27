@@ -50,7 +50,7 @@ actions -> orders : get(id : int) : Order
 orders --> actions : Order (status = PLACED)
 actions -> order : accept(prep_minutes : int, delivery : DeliveryGateway, clock : Clock) : str | None
 note right of order
-  require_status(PLACED) and the 5-90 minute check pass.
+  status.require_transition_to(ACCEPTED) and the 5–90 minute check pass.
   GRASP Information Expert: assign is called before any field is set,
   so the order is still unchanged when the call fails.
 end note
