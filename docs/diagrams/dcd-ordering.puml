@@ -211,6 +211,7 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
     + remove_item(id: int, item_id: str): None
     + clear_cart(id: int): None
     + place_order(id: int): Order
+    - for_edit(id: int): Customer
     - open_menu(restaurant_id: str, at: datetime): Menu
     - fee(origin: str, address: Address): Money
   }
@@ -248,7 +249,7 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
     + street: str
     + __post_init__(): None
   }
-  class Cart {
+  class Cart <<dataclass>> {
     - restaurant_id: str | None
     - lines: list[CartLine]
     + add_item(menu: Menu, item_id: str, quantity: int): None
