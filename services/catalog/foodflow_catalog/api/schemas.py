@@ -19,7 +19,7 @@ class CamelModel(BaseModel):
 
 
 class OwnerLoginIn(CamelModel):
-    restaurant_id: str
+    restaurant_id: Text
     pin: str
 
 

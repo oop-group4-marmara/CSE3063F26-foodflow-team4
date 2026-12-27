@@ -10,7 +10,11 @@ from .logging_config import configure_logging, project_root
 
 SEED = Path(__file__).parent / "data" / "restaurants.json"
 
-logger = configure_logging()
+try:
+    logger = configure_logging()
+except OSError as error:
+    sys.exit(f"Catalog did not start. {error}")
+
 try:
     clock = AppClock()
     database = project_root() / "data" / "state" / "catalog.db"
