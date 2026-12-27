@@ -141,6 +141,8 @@ def test_lists_restaurants_with_the_fee_to_the_customer(shopping: Shopping) -> N
     assert fees == [("R01", money("29")), ("R02", money("85"))]
     [(listing, _)] = shopping.restaurants(1, "ital", None)
     assert listing.restaurant.restaurant_id == "R02"
+    [(listing, _)] = shopping.restaurants(1, None, "Beşiktaş")
+    assert listing.restaurant.restaurant_id == "R02"
     assert shopping.restaurants(1, "Sushi", None) == []
 
 
@@ -173,6 +175,15 @@ def test_adds_items_and_checks_opening_at_the_clock_time(
     assert (cart.subtotal(), fee, cart.total(fee)) == (money("240"), money("29"), money("269"))
     assert catalog.opening_checks == [("R01", fixed_clock.now())] * 2
     assert shopping.cart(1) == (cart, fee)
+
+
+def test_adding_an_item_updates_the_other_prices(
+    shopping: Shopping, catalog: FakeCatalogGateway
+) -> None:
+    shopping.add_item(1, "R01", "R01-01", 1)
+    change_menu(catalog, "Main", price=money("160"))
+    cart, _ = shopping.add_item(1, "R01", "R01-02", 1)
+    assert cart.subtotal() == money("205")
 
 
 def test_refused_additions_leave_the_cart_unchanged(
