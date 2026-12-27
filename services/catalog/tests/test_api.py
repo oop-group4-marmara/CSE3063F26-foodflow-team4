@@ -113,6 +113,14 @@ def test_login_refusals_are_alike(client: TestClient, id: str, pin: str) -> None
     assert (response.status_code, response.json()) == (400, LOGIN_REFUSED)
 
 
+def test_login_refuses_text_that_is_not_unicode(client: TestClient) -> None:
+    body = b'{"restaurantId": "\\ud800", "pin": "1971"}'
+    headers = {"Content-Type": "application/json"}
+    response = client.post("/owners/login", content=body, headers=headers)
+    assert response.status_code == 400
+    assert response.json()["detail"].startswith("restaurantId: Input should be a valid string")
+
+
 def test_owner_adds_an_item(client: TestClient) -> None:
     body = {"name": " Baklava ", "category": "Dessert", "price": "150.5"}
     response = client.post("/restaurants/R01/menu", headers=OWNER, json=body)
@@ -292,9 +300,16 @@ def test_exported_openapi_lists_the_same_routes_and_replies(client: TestClient) 
     assert all("422" not in codes for codes in replies(current).values())
 
 
+START = """
+from fastapi.testclient import TestClient
+from foodflow_catalog.main import app
+print(TestClient(app).get("/restaurants/R01/menu").status_code)
+"""
+
+
 def start_service(folder: Path, **env: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-c", "from foodflow_catalog.main import app; print(app.title)"],
+        [sys.executable, "-W", "ignore", "-c", START],
         cwd=folder,
         env=os.environ | {"PYTHONPATH": str(PACKAGE.parent)} | env,
         capture_output=True,
@@ -305,8 +320,18 @@ def start_service(folder: Path, **env: str) -> subprocess.CompletedProcess[str]:
 def test_service_creates_its_database_and_starts_again(tmp_path: Path) -> None:
     for _ in range(2):
         result = start_service(tmp_path)
-        assert (result.returncode, result.stdout.strip()) == (0, "FoodFlow Catalog")
+        assert (result.returncode, result.stdout.strip()) == (0, "200")
     assert (tmp_path / "data" / "state" / "catalog.db").is_file()
+    log = (tmp_path / "logs" / "catalog.log").read_text(encoding="utf-8")
+    assert log.count("INFO GET /restaurants/R01/menu 200") == 2
+
+
+def test_service_reports_an_unusable_log_folder_and_stops(tmp_path: Path) -> None:
+    (tmp_path / "logs").write_text("not a folder")
+    result = start_service(tmp_path)
+    assert result.returncode == 1
+    assert result.stderr.startswith("Catalog did not start.")
+    assert "Traceback" not in result.stderr
 
 
 def test_service_reports_a_damaged_database_and_stops(tmp_path: Path) -> None:
