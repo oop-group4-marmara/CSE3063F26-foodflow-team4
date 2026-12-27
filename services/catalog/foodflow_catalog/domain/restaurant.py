@@ -55,9 +55,15 @@ class Restaurant:
     def _next_item_id(self) -> str:
         existing = {item.item_id for item in self.menu}
         number = len(self.menu) + 1
-        while (item_id := f"{self.restaurant_id}-{number:02d}") in existing:
+        item_id = self._item_id(number)
+        while item_id in existing:
             number += 1
+            item_id = self._item_id(number)
         return item_id
+
+    def _item_id(self, number: int) -> str:
+        padded_number = f"{number:02d}"
+        return f"{self.restaurant_id}-{padded_number}"
 
 
 def _contains(value: str, text: str | None) -> bool:
