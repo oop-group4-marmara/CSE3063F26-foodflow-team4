@@ -1,101 +1,135 @@
 @startuml
-title Manage Menu
+title DSD Manage Menu - Catalog 8001
 
-actor Owner as owner
-boundary ConsoleUI as console
-boundary OwnerMenu as ui
-entity "restaurant : Restaurant" as restaurant
-entity "menuItem : MenuItem" as menuItem
-participant "restaurantRepository : IRestaurantRepository" as repo
-database "SQLite" as db
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 330
+skinparam NoteFontSize 11
 
-note over ui, restaurant
-    Precondition: OwnerMenu has the available restaurant instances indexed by ID.
-    Each restaurant has its repository dependency.
+actor "owner R01\n(console client)" as owner
+
+box "Catalog service (8001)" #EEF8EE
+  participant "routes : OwnerRoutes" as routes <<router>>
+  participant "catalog : Catalog" as catalog <<Controller>>
+  participant "restaurants : RestaurantRepository" as restaurants
+  participant "restaurant : Restaurant" as restaurant
+  participant "item : MenuItem" as item
+end box
+
+note over owner, catalog
+  The main line is the success path. Each break frame is a refusal that ends the request.
+  Dashed arrows are return values. Calls that return None have no return arrow.
 end note
-owner -> console: Open menu management
-console -> ui: Open owner menu
 
-loop While owner has no authenticated restaurant and wants to log in
-    owner -> ui: Enter restaurant ID and PIN
-    alt No restaurant matches the entered ID
-        ui --> owner: Invalid credentials
-    else Restaurant matches the entered ID
-        ui -> restaurant: authenticateOwner(String pin): boolean
-        restaurant --> ui: authenticated: boolean
-        alt PIN matches
-            note right of ui: Keep this restaurant in the owner's session.
-            ui --> owner: Login successful
-        else PIN is invalid
-            ui --> owner: Invalid credentials
-        end
-    end
+== 1 - Owner login ==
+
+owner -> routes : POST /owners/login {"restaurantId": "R01", "pin": "1971"}
+routes -> catalog : login(id : str, pin : str) : Restaurant
+catalog -> restaurants : get(id : str) : Restaurant
+restaurants --> catalog : Restaurant
+catalog -> restaurant : check_pin(pin : str) : bool
+restaurant --> catalog : bool
+break the restaurant is unknown or the PIN is wrong
+  catalog --> routes : raises LoginRefused
+  routes --> owner : 400 {"detail": "Wrong restaurant ID or PIN."}
+  note over routes, catalog
+    One message for both cases, so the
+    reply does not show which one was wrong.
+  end note
 end
+catalog --> routes : Restaurant
+routes --> owner : 200 OwnerOut {restaurantId, name}
+note over owner, routes
+  The client sends the ID as X-Restaurant-Id on every owner request.
+  It reads the menu with GET /restaurants/R01/menu.
+end note
 
-loop While owner has an authenticated restaurant and wants to manage its menu
-    ui -> restaurant: getMenuItems()
-    restaurant --> ui: menuItems: List<MenuItem>
-    alt Menu is empty
-        ui --> owner: Display menu is empty
-    else Menu has items
-        ui --> owner: Display menu
-    end
+== 2 - Add a menu item (F-17) ==
 
-    alt Add menu item
-        owner -> ui: Enter item name, category, and price
-        ui -> restaurant: addMenuItem(name, category, price)
-        alt Price is zero or negative
-            restaurant --> ui: IllegalArgumentException
-            ui --> owner: Enter a price greater than zero.
-        else Price is positive
-            restaurant -> menuItem: <<create>> MenuItem
-            note right of restaurant: Add the new item to this restaurant's menu.
-            restaurant -> repo: save(this)
-            repo -> db: INSERT menu item into menu_items
-            db --> repo: rowsAffected: int
-            repo --> restaurant: void
-            restaurant --> ui: menuItem: MenuItem
-            ui --> owner: Display newly added menu item
-        end
-    else Update item price (menu has items)
-        owner -> ui: Select item and enter new price
-        ui -> restaurant: updateItemPrice(itemId, newPrice)
-        alt Item ID is not in this restaurant's menu
-            restaurant --> ui: IllegalArgumentException
-            ui --> owner: Menu item not found.
-        else Item exists
-            restaurant -> menuItem: updatePrice(newPrice)
-            alt New price is zero or negative
-                menuItem --> restaurant: IllegalArgumentException
-                restaurant --> ui: IllegalArgumentException
-                ui --> owner: Enter a price greater than zero.
-            else New price is positive
-                menuItem --> restaurant: void
-                restaurant -> repo: save(this)
-                repo -> db: UPDATE price in menu_items
-                db --> repo: rowsAffected: int
-                repo --> restaurant: void
-                restaurant --> ui: void
-                ui --> owner: Confirm price change
-            end
-        end
-    else Set item availability (menu has items)
-        owner -> ui: Select item and enter new availability
-        ui -> restaurant: setItemAvailability(itemId, available)
-        alt Item ID is not in this restaurant's menu
-            restaurant --> ui: IllegalArgumentException
-            ui --> owner: Menu item not found.
-        else Item exists
-            restaurant -> menuItem: setAvailable(available)
-            menuItem --> restaurant: void
-            restaurant -> repo: save(this)
-            repo -> db: UPDATE available in menu_items
-            db --> repo: rowsAffected: int
-            repo --> restaurant: void
-            restaurant --> ui: void
-            ui --> owner: Confirm availability change
-        end
-    end
+owner -> routes : POST /restaurants/R01/menu\nX-Restaurant-Id: R01 {name, category, price}
+routes -> catalog : add_item(id : str, owner_id : str, name : str,\ncategory : str, price : Money) : MenuItem
+catalog -> catalog : for_owner(id : str, owner_id : str) : Restaurant
+break the header names another restaurant, or the restaurant is unknown
+  catalog --> routes : raises NotFound
+  routes --> owner : 404 {"detail": "Restaurant not found."}
 end
+catalog -> restaurants : get(id : str) : Restaurant
+restaurants --> catalog : Restaurant
+note over catalog, restaurants
+  Catalog edits a copy, so a refusal or a failed
+  save leaves the stored menu unchanged.
+end note
+catalog -> restaurant : add_item(name : str, category : str, price : Money) : MenuItem
+restaurant -> restaurant : next_item_id() : str
+restaurant -> item ** : MenuItem(item_id, name, category, price)
+break the name or category is blank, or the price is not above 0 (BR-1)
+  item --> restaurant : raises ValueError
+  restaurant --> catalog : raises ValueError
+  catalog --> routes : raises ValueError
+  routes --> owner : 400 {"detail": "Price must be positive."}
+end
+note over restaurant, item
+  Creator: Restaurant owns its menu and knows the next
+  free ID, such as R01-08. A new item is available.
+end note
+restaurant --> catalog : MenuItem
+catalog -> restaurants : save(restaurant : Restaurant) : None
+catalog --> routes : MenuItem
+routes --> owner : 201 ItemOut {itemId, name, category, price, available}
 
+== 3 - Change a price or an availability (F-17, BR-17) ==
+
+owner -> routes : PATCH /restaurants/R01/menu/R01-04\nX-Restaurant-Id: R01 {price?, available?}
+routes -> catalog : change_item(id : str, owner_id : str, item_id : str,\nprice : Money | None, available : bool | None) : MenuItem
+break neither a price nor an availability is given
+  catalog --> routes : raises ValueError
+  routes --> owner : 400 {"detail": "Enter a price or an availability to change."}
+end
+catalog -> catalog : for_owner(id : str, owner_id : str) : Restaurant
+note over catalog : Same checks and copy as in part 2.
+catalog -> restaurant : item(item_id : str) : MenuItem
+break the item is not on this menu
+  restaurant --> catalog : raises NotFound
+  catalog --> routes : raises NotFound
+  routes --> owner : 404 {"detail": "Item not found."}
+end
+restaurant --> catalog : MenuItem
+opt a price is given
+  catalog -> item : change_price(price : Money) : None
+  break the price is not above 0 (BR-1)
+    item --> catalog : raises ValueError
+    catalog --> routes : raises ValueError
+    routes --> owner : 400 {"detail": "Price must be positive."}
+  end
+end
+opt an availability is given
+  catalog -> item : set_available(available : bool) : None
+end
+catalog -> restaurants : save(restaurant : Restaurant) : None
+note over restaurants
+  Writes the restaurant and its menu in
+  one transaction (dsd-persistence.puml).
+end note
+catalog --> routes : MenuItem
+routes --> owner : 200 ItemOut {itemId, name, category, price, available}
+
+note over owner, catalog
+  Ordering reads the new values on its next call. Placed orders keep the name and price they copied (BR-7, BR-17).
+  A malformed request is refused with 400 before Catalog is called.
+  Every request and refusal is logged in logs/catalog.log, without PINs and bodies.
+end note
+
+legend bottom
+  Change log (I2 -> I3): HTTP requests to Catalog replace the OwnerMenu calls to Restaurant. The PIN is
+  checked at login and later requests carry the restaurant ID in a header.
+
+  GRASP:
+  Controller = Catalog
+  Information Expert = Restaurant (PIN, menu, next ID), MenuItem (price above 0)
+  Creator = Restaurant (MenuItem)
+
+  SOLID:
+  Dependency Inversion = the domain owns RestaurantRepository
+  and SqliteRestaurantRepository implements it.
+endlegend
 @enduml
