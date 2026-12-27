@@ -21,5 +21,6 @@ class Dispatcher:
         )
 
     def choose_waiting(self, queue: list[WaitingEntry]) -> WaitingEntry | None:
-        # min keeps the queue's own order when two times are equal.
-        return min(queue, key=lambda entry: entry.queued_at, default=None)
+        # The queue keeps insertion order. queued_at can go back after a restart,
+        # because FOODFLOW_TIME starts the clock at the same moment again.
+        return queue[0] if queue else None

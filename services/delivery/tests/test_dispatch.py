@@ -53,10 +53,11 @@ def test_offline_and_busy_couriers_are_skipped(districts: DistrictMap) -> None:
 
 
 def test_oldest_waiting_order_is_chosen(districts: DistrictMap) -> None:
-    older = WaitingEntry(1002, "Kadıköy", NOW)
-    newer = WaitingEntry(1001, "Kadıköy", NOW + timedelta(minutes=1))
+    # The service restarted between the two orders, so the clock went back.
+    older = WaitingEntry(1002, "Kadıköy", NOW + timedelta(minutes=20))
+    newer = WaitingEntry(1003, "Kadıköy", NOW)
 
-    assert Dispatcher(districts).choose_waiting([newer, older]) is older
+    assert Dispatcher(districts).choose_waiting([older, newer]) is older
     assert Dispatcher(districts).choose_waiting([]) is None
 
 

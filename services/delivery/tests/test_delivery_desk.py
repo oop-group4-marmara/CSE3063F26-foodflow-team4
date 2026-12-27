@@ -1,4 +1,5 @@
 from copy import deepcopy
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -78,7 +79,7 @@ class FakeQueue:
         self.rows[entry.order_id] = entry
 
     def list_oldest_first(self) -> list[WaitingEntry]:
-        return sorted(self.rows.values(), key=lambda entry: entry.queued_at)
+        return list(self.rows.values())
 
     def contains(self, order_id: int) -> bool:
         return order_id in self.rows
@@ -185,6 +186,14 @@ def test_waiting_order_is_handed_over_when_courier_goes_online(desk, store) -> N
 
     assert desk.go_online("C01").current_order_id == 1001
     assert not store.queue
+
+
+def test_oldest_order_is_handed_over_after_a_restart(desk, store, fixed_clock) -> None:
+    now = fixed_clock.now()
+    for order_id, queued_at in ((1001, now + timedelta(minutes=20)), (1002, now)):
+        store.queue[order_id] = WaitingEntry(order_id, "Kadıköy", queued_at)
+
+    assert desk.go_online("C01").current_order_id == 1001
 
 
 def test_assign_is_idempotent(assigned, store) -> None:
