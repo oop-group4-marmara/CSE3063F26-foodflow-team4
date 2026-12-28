@@ -1,0 +1,10 @@
+{
+  "couriers": [
+    { "id": "C01", "name": "Ahmet Kaya", "district": "Kadıköy", "pin": "3217" },
+    { "id": "C02", "name": "Oğuz Doğan", "district": "Ataşehir", "pin": "8607" },
+    { "id": "C03", "name": "Tolga Yıldız", "district": "Ataşehir", "pin": "9538" },
+    { "id": "C04", "name": "Tolga Şimşek", "district": "Beşiktaş", "pin": "8767" },
+    { "id": "C05", "name": "Mesut Aydın", "district": "Şişli", "pin": "2423" },
+    { "id": "C06", "name": "Kaan Acar", "district": "Kadıköy", "pin": "6655" }
+  ]
+}
