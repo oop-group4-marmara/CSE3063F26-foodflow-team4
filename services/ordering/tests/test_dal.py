@@ -1,3 +1,6 @@
+import json
+import sqlite3
+from contextlib import closing
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -73,6 +76,18 @@ def new_database(path: Path) -> SqliteUnitOfWork:
     return uow
 
 
+def database_with_order(path: Path) -> tuple[SqliteUnitOfWork, int]:
+    """Save Ada with an order and an empty cart, and Bora with a full cart."""
+    uow = new_database(path)
+    with uow:
+        ada = uow.customers.save(make_customer())
+        assert ada.customer_id is not None
+        order = uow.orders.insert_and_clear_cart(make_order(ada.customer_id))
+        uow.customers.save(make_customer("Bora", "bora@example.com"))
+        uow.commit()
+    return uow, order.require_id()
+
+
 def test_customer_and_cart_round_trip_survives_restart(tmp_path: Path) -> None:
     uow = new_database(tmp_path / "ordering.db")
 
@@ -129,6 +144,7 @@ def test_insert_and_clear_cart_without_commit_is_discarded(
         assert len(stored_customer.cart.lines) == 1
         with pytest.raises(NotFound):
             uow.orders.get(order_id)
+
 
 def test_order_numbers_increase_across_restarts(tmp_path: Path) -> None:
     uow = new_database(tmp_path / "ordering.db")
@@ -228,3 +244,143 @@ def test_district_round_trip(tmp_path: Path) -> None:
     assert kadikoy.distance_to("Kadıköy") == Decimal("2.0")
     assert kadikoy.distance_to("Üsküdar") == Decimal("5.2")
     assert kadikoy.delivery_fee_to("Üsküdar").amount == Decimal("57.00")
+
+
+def test_accepted_and_rejected_orders_round_trip(tmp_path: Path) -> None:
+    uow, order_id = database_with_order(tmp_path / "ordering.db")
+
+    with uow:
+        order = uow.orders.get(order_id)
+        order.accept(20, FakeDelivery(), FixedClock())
+        uow.orders.save(order, OrderStatus.PLACED)
+        rejected = uow.orders.insert_and_clear_cart(make_order(order.customer_id))
+        rejected.reject("Too busy")
+        uow.orders.save(rejected, OrderStatus.PLACED)
+        uow.commit()
+
+    restarted = SqliteUnitOfWork(tmp_path / "ordering.db")
+    restarted.create_schema()
+    with restarted:
+        assert vars(restarted.orders.get(order_id)) == vars(order)
+        assert vars(restarted.orders.get(rejected.require_id())) == vars(rejected)
+
+
+def test_nothing_is_saved_after_a_status_conflict(tmp_path: Path) -> None:
+    uow, order_id = database_with_order(tmp_path / "ordering.db")
+
+    with uow:
+        uow.customers.save(make_customer("Cem", "cem@example.com"))
+        with pytest.raises(OrderStatusConflict):
+            uow.orders.save(uow.orders.get(order_id), OrderStatus.READY)
+        with pytest.raises(sqlite3.OperationalError):
+            uow.customers.save(make_customer("Deniz", "deniz@example.com"))
+        with pytest.raises(RuntimeError):
+            uow.commit()
+
+    with uow:
+        assert uow.customers.find_by_email("cem@example.com") is None
+        assert uow.customers.find_by_email("deniz@example.com") is None
+
+
+def test_a_read_only_unit_of_work_does_not_block_a_writer(tmp_path: Path) -> None:
+    path = tmp_path / "ordering.db"
+    uow, order_id = database_with_order(path)
+
+    with SqliteUnitOfWork(path, read_only=True) as reader:
+        assert reader.orders.get(order_id).status is OrderStatus.PLACED
+        with uow:
+            order = uow.orders.get(order_id)
+            order.accept(20, FakeDelivery(), FixedClock())
+            uow.orders.save(order, OrderStatus.PLACED)
+            uow.commit()
+        # The reader keeps the state it started from.
+        assert reader.orders.get(order_id).status is OrderStatus.PLACED
+
+    with uow, SqliteUnitOfWork(path, read_only=True) as reader:
+        assert reader.orders.get(order_id).status is OrderStatus.ACCEPTED
+
+
+def test_a_read_only_unit_of_work_refuses_to_save(tmp_path: Path) -> None:
+    path = tmp_path / "ordering.db"
+    new_database(path)
+
+    with SqliteUnitOfWork(path, read_only=True) as reader:
+        with pytest.raises(sqlite3.OperationalError):
+            reader.customers.save(make_customer())
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "DROP TABLE order_lines",
+        "DELETE FROM order_lines",
+        "DELETE FROM cart_lines",
+        "UPDATE carts SET restaurant_id = NULL",
+        "UPDATE orders SET status = 'ACCEPTED'",
+        "UPDATE orders SET status = 'REJECTED'",
+        "UPDATE orders SET customer_id = 99",
+        "UPDATE orders SET placed_at = 'yesterday'",
+        "UPDATE order_lines SET unit_price = 'free'",
+        "UPDATE customers SET name = ''",
+        "DELETE FROM district_distances WHERE a = 'Kadıköy' AND b = 'Üsküdar'",
+        "DELETE FROM district_distances WHERE b = 'Üsküdar'",
+        "DELETE FROM district_distances",
+        "UPDATE district_distances SET km = '-1' WHERE a = 'Kadıköy'",
+        "DELETE FROM district_settings",
+    ],
+)
+def test_damaged_data_is_refused_at_startup(tmp_path: Path, damage: str) -> None:
+    path = tmp_path / "ordering.db"
+    database_with_order(path)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(damage)
+
+    with pytest.raises(RuntimeError, match="is damaged"):
+        SqliteUnitOfWork(path).create_schema()
+
+
+def test_a_file_that_is_not_a_database_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "ordering.db"
+    path.write_bytes(b"not a database" * 100)
+
+    with pytest.raises(RuntimeError, match="Cannot open the Ordering database"):
+        SqliteUnitOfWork(path).create_schema()
+
+
+def _without_uskudar(data: dict) -> None:
+    data["distances"] = [
+        row for row in data["distances"] if "Üsküdar" not in (row["a"], row["b"])
+    ]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        _without_uskudar,
+        lambda data: data["distances"].pop(),
+        lambda data: data["distances"].append(data["distances"][0]),
+        lambda data: data["distances"][0].update(km=-1),
+        lambda data: data["districts"].append("Kadıköy"),
+        lambda data: data["districts"].append(" "),
+        lambda data: data.pop("districts"),
+        lambda data: data.pop("sameDistrictKm"),
+    ],
+)
+def test_an_invalid_district_file_is_refused(tmp_path: Path, change) -> None:
+    data = json.loads((DATA / "districts.json").read_text(encoding="utf-8"))
+    change(data)
+    seed = tmp_path / "districts.json"
+    seed.write_text(json.dumps(data), encoding="utf-8")
+    uow = SqliteUnitOfWork(tmp_path / "ordering.db")
+    uow.create_schema()
+
+    with pytest.raises(RuntimeError, match="Invalid data in"), uow:
+        uow.districts.seed(seed)
+
+
+def test_a_missing_district_file_is_refused(tmp_path: Path) -> None:
+    uow = SqliteUnitOfWork(tmp_path / "ordering.db")
+    uow.create_schema()
+
+    with pytest.raises(RuntimeError, match="Could not read"), uow:
+        uow.districts.seed(tmp_path / "districts.json")

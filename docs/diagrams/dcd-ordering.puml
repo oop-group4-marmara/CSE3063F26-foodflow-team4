@@ -419,14 +419,30 @@ package "domain  /  Protocols" as Protocols #F6FAF7 {
 }
 
 package "dal" as DAL #F3F6FA {
+  class SqliteUnitOfWork {
+    - db_path: str
+    - read_only: bool
+    - db: sqlite3.Connection | None
+    + customers: SqliteCustomerRepository
+    + orders: SqliteOrderRepository
+    + districts: SqliteDistrictRepository
+    + create_schema(): None
+    + ~__enter__(): SqliteUnitOfWork
+    + ~__exit__(*exc_info: object): None
+    + commit(): None
+    + rollback(): None
+  }
   class SqliteCustomerRepository {
     - db: sqlite3.Connection
+    + all(): list[Customer]
     + get(id: int): Customer
     + find_by_email(email: str): Customer | None
     + save(customer: Customer): Customer
   }
   class SqliteOrderRepository {
     - db: sqlite3.Connection
+    - rollback: Callable[[], None]
+    + all(): list[Order]
     + get(id: int): Order
     + by_customer(id: int): list[Order]
     + by_restaurant(id: str, status: OrderStatus | None): list[Order]
@@ -436,6 +452,7 @@ package "dal" as DAL #F3F6FA {
   class SqliteDistrictRepository {
     - db: sqlite3.Connection
     + seed(path: Path): None
+    + check(): None
     + get(name: str): District
   }
   class HttpCatalogClient {
@@ -501,6 +518,9 @@ RestaurantRef -[hidden]down- OrderStatusConflict
 CustomerRepository <|.. SqliteCustomerRepository
 OrderRepository <|.. SqliteOrderRepository
 DistrictRepository <|.. SqliteDistrictRepository
+SqliteUnitOfWork *-- SqliteCustomerRepository
+SqliteUnitOfWork *-- SqliteOrderRepository
+SqliteUnitOfWork *-- SqliteDistrictRepository
 CatalogGateway <|.. HttpCatalogClient
 DeliveryGateway <|.. HttpDeliveryClient
 Clock <|.. AppClock

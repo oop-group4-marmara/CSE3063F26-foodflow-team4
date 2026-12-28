@@ -1,10 +1,11 @@
 import sqlite3
-from decimal import Decimal, InvalidOperation
+from collections.abc import Callable
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 from ..domain.catalog_types import RestaurantRef
 from ..domain.customer import Address
-from ..domain.errors import NotFound
+from ..domain.errors import Conflict, NotFound
 from ..domain.money import Money
 from ..domain.order import Order, OrderLine
 from ..domain.order_status import OrderStatus, OrderStatusConflict
@@ -20,8 +21,9 @@ def _to_time(value: str | None) -> datetime | None:
 
 
 class SqliteOrderRepository(OrderRepository):
-    def __init__(self, db: sqlite3.Connection) -> None:
+    def __init__(self, db: sqlite3.Connection, rollback: Callable[[], None]) -> None:
         self._db = db
+        self._rollback = rollback
         self._db.execute("PRAGMA foreign_keys = ON")
 
     def all(self) -> list[Order]:
@@ -165,7 +167,7 @@ class SqliteOrderRepository(OrderRepository):
         )
 
         if cursor.rowcount == 0:
-            self._db.rollback()
+            self._rollback()
             raise OrderStatusConflict(order.order_id, expected_status)
 
         self._db.execute(
@@ -246,6 +248,7 @@ class SqliteOrderRepository(OrderRepository):
         except (
             InvalidOperation,
             ArithmeticError,
+            Conflict,
             TypeError,
             ValueError,
         ) as error:

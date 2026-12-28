@@ -65,9 +65,13 @@ CREATE TABLE IF NOT EXISTS district_settings (
     same_district_km TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS districts (
+    name TEXT PRIMARY KEY NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS district_distances (
-    a  TEXT NOT NULL,
-    b  TEXT NOT NULL,
+    a  TEXT NOT NULL REFERENCES districts(name),
+    b  TEXT NOT NULL REFERENCES districts(name),
     km TEXT NOT NULL,
     PRIMARY KEY (a, b),
     CHECK (a < b)

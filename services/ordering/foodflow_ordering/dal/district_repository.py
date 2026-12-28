@@ -31,31 +31,29 @@ class SqliteDistrictRepository(DistrictRepository):
                 parse_int=Decimal,
             )
 
+            names = data["districts"]
             same_district_km = _decimal(data["sameDistrictKm"])
             raw_distances = data["distances"]
 
-            if not isinstance(raw_distances, list):
-                raise ValueError("distances must be a list.")
+            if not isinstance(names, list) or not isinstance(raw_distances, list):
+                raise TypeError("districts and distances must be lists.")
 
             rows = []
             for item in raw_distances:
                 if not isinstance(item, dict):
-                    raise ValueError("Each distance must be an object.")
-
-                a = item["a"]
-                b = item["b"]
-                if not isinstance(a, str) or not a or not isinstance(b, str) or not b:
-                    raise ValueError("District names must be non-empty.")
-
-                a, b = sorted((a, b))
+                    raise TypeError("Each distance must be an object.")
+                a, b = sorted((item["a"], item["b"]))
                 rows.append((a, b, str(_decimal(item["km"]))))
 
-            _validate_complete(rows, same_district_km)
+            _validate_complete(names, rows)
 
             self._db.execute(
                 "INSERT INTO district_settings (id, same_district_km) "
                 "VALUES (1, ?)",
                 (str(same_district_km),),
+            )
+            self._db.executemany(
+                "INSERT INTO districts (name) VALUES (?)", [(name,) for name in names]
             )
             self._db.executemany(
                 "INSERT INTO district_distances (a, b, km) "
@@ -73,54 +71,36 @@ class SqliteDistrictRepository(DistrictRepository):
         except (InvalidOperation, ArithmeticError, TypeError, ValueError) as error:
             raise RuntimeError(f"Invalid data in {path}: {error}") from error
 
+    def check(self) -> None:
+        """Refuse stored district data that is damaged or incomplete."""
+        names, rows, same_district_km = self._read()
+        if not names and not rows and same_district_km is None:
+            return  # first start: seed() has not run yet
+        if same_district_km is None:
+            raise ValueError("the distance inside a district is missing")
+        _decimal(same_district_km)
+        _validate_complete(names, rows)
+
     def get(self, name: str) -> District:
+        names, rows, same_district_km = self._read()
+        if same_district_km is None:
+            raise RuntimeError("The Ordering database has no district data.")
+        if name not in names:
+            raise NotFound("District")
+
+        distances = {}
+        for a, b, km in rows:
+            if name in (a, b):
+                distances[b if a == name else a] = Decimal(km)
+        return District(name, distances, Decimal(same_district_km))
+
+    def _read(self) -> tuple[list[str], list[tuple[str, str, str]], str | None]:
+        names = [name for (name,) in self._db.execute("SELECT name FROM districts")]
+        rows = self._db.execute("SELECT a, b, km FROM district_distances").fetchall()
         setting = self._db.execute(
             "SELECT same_district_km FROM district_settings WHERE id = 1"
         ).fetchone()
-
-        if setting is None:
-            raise RuntimeError("The Ordering database has no district data.")
-
-        rows = self._db.execute(
-            "SELECT a, b, km FROM district_distances"
-        ).fetchall()
-
-        try:
-            same = Decimal(setting[0])
-            names = {value for a, b, _ in rows for value in (a, b)}
-
-            if name not in names:
-                raise NotFound("District")
-
-            distances = {}
-            for a, b, km in rows:
-                value = Decimal(km)
-                distances[a] = value if a == name else distances.get(a, value)
-                distances[b] = value if b == name else distances.get(b, value)
-
-            directed = {}
-            for a, b, km in rows:
-                value = Decimal(km)
-                directed[a, b] = value
-                directed[b, a] = value
-
-            own_distances = {
-                destination: directed[name, destination]
-                for destination in names
-                if destination != name
-            }
-
-            return District(
-                name=name,
-                distances=own_distances,
-                same_district_km=same,
-            )
-        except NotFound:
-            raise
-        except (InvalidOperation, ArithmeticError, TypeError, ValueError) as error:
-            raise RuntimeError(
-                "The Ordering database has damaged district data."
-            ) from error
+        return names, rows, None if setting is None else setting[0]
 
 
 def _decimal(value: Any) -> Decimal:
@@ -130,27 +110,18 @@ def _decimal(value: Any) -> Decimal:
     return number
 
 
-def _validate_complete(
-    rows: list[tuple[str, str, str]],
-    same_district_km: Decimal,
-) -> None:
-    if not rows:
-        raise ValueError("distances must not be empty.")
+def _validate_complete(names: list[str], rows: list[tuple[str, str, str]]) -> None:
+    """Check that every two declared districts have one valid distance."""
+    if not names:
+        raise ValueError("districts must not be empty.")
+    if any(not isinstance(name, str) or not name.strip() for name in names):
+        raise ValueError("District names must be non-empty.")
+    if len(set(names)) != len(names):
+        raise ValueError("districts must not repeat a name.")
 
-    names = {name for a, b, _ in rows for name in (a, b)}
-    pairs = {frozenset((a, b)) for a, b, _ in rows}
-
-    expected = {
-        frozenset(pair)
-        for pair in combinations(names, 2)
-    }
-
-    if pairs != expected or len(rows) != len(expected):
+    pairs = [frozenset((a, b)) for a, b, _ in rows]
+    expected = {frozenset(pair) for pair in combinations(names, 2)}
+    if set(pairs) != expected or len(pairs) != len(expected):
         raise ValueError("distances must have each pair of districts once.")
-
-    for a, b, km in rows:
-        if not isinstance(a, str) or not a or not isinstance(b, str) or not b:
-            raise ValueError("District names must be non-empty.")
+    for _, _, km in rows:
         _decimal(km)
-
-    _decimal(same_district_km)
