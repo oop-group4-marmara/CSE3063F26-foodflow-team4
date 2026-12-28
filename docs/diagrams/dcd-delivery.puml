@@ -327,6 +327,7 @@ package "dal" as DAL #F3F6FA {
   class SqliteCourierRepository {
     - db: sqlite3.Connection
     + seed(path: Path): None
+    + all(): list[Courier]
     + add(courier: Courier): None
     + get(id: str): Courier | None
     + find_available(): list[Courier]
@@ -334,6 +335,7 @@ package "dal" as DAL #F3F6FA {
   }
   class SqliteJobRepository {
     - db: sqlite3.Connection
+    + all(): list[Job]
     + add(job: Job): None
     + get_by_order(order_id: int): Job | None
     + get_active_for_courier(id: str): Job | None

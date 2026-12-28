@@ -13,6 +13,12 @@ class Courier:
     online: bool = False
     current_order_id: int | None = None
 
+    def __post_init__(self) -> None:
+        for field_name in ("courier_id", "name", "pin", "district"):
+            text = getattr(self, field_name)
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError(f"{field_name} must not be blank.")
+
     @property
     def is_available(self) -> bool:
         return self.online and not self.has_job
