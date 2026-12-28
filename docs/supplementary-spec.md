@@ -1,9 +1,16 @@
-# Supplementary Specification (FURPS+), Iteration 2
+# Supplementary Specification (FURPS+), Iteration 3
+
+**Change log (I2 → I3).**
+- The features F-1 to F-31 are unchanged. F-32 now has one log file per service.
+- New requirements for the service architecture: R-9 to R-11 (another service is down), P-4 (timeout), S-12 (start with one command), S-13 (each service runs and stores its data alone) and IF-3 (HTTP and JSON).
+- R-6, R-7, R-8, IC-1 and IC-2 now apply to each service, because each one has its own database.
+- Java, Maven, Gson, JDBC and JUnit are replaced by Python, FastAPI, `sqlite3` and pytest in the P, S and + sections.
+- P-1 is now 5 seconds per service instead of 2, because loading FastAPI takes longer.
 
 Each requirement is checkable: it can be verified by a yes/no inspection, a unit test, or a measurement.
-Terms follow `glossary.md`. BR-x refers to the business rules BR-1 to BR-18 of the Iteration 1 and Iteration 2 briefs. F-1 to F-15 come from Iteration 1 (revised where Iteration 2 changes them), F-16 and later are new.
+Terms follow `glossary.md`. BR-x refers to the business rules BR-1 to BR-18 of the Iteration 1 and Iteration 2 briefs. F-1 to F-15 come from Iteration 1, F-16 to F-32 from Iteration 2.
 
-**Verification methods:** T = automated JUnit test, D = demo / manual console run, I = inspection (code or document review), M = measurement.
+**Verification methods:** T = automated pytest test, D = demo / manual console run, I = inspection (code or document review), M = measurement.
 
 ## F: Functionality
 
@@ -40,99 +47,106 @@ Terms follow `glossary.md`. BR-x refers to the business rules BR-1 to BR-18 of t
 | F-29 | After a delivery the Courier's current district is the delivery district.                                                                                                                         | BR-15        | T     |
 | F-30 | A Courier has at most one active job; only the assigned Courier can pick up and deliver an order; pick-up requires READY.                                                                         | BR-16        | T     |
 | F-31 | (Should) Customers see status and courier of their orders, Owners see their open orders, Couriers see their current job.                                                                          |              | D     |
-| F-32 | (Should) Every system operation and every refusal is written to `logs/foodflow.log`.                                                                                                              |              | D, I  |
+| F-32 | (Should) Each service writes every request and every refusal to its own file: `logs/catalog.log`, `logs/ordering.log` or `logs/delivery.log`.                                                     |              | D, I  |
 
 ## U: Usability
 
-| ID  | Requirement                                                                                                                                                            | BR   | Check |
-|-----|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------|-------|
-| U-1 | Every monetary amount shown to the user has exactly two decimals followed by " TL" (e.g. `305.00 TL`). Checked on restaurant list, menu, cart and receipt.             | BR-5 | T, D  |
-| U-2 | Every Invalid input and every refusal (closed restaurant, minimum basket, wrong courier) produces one clear message that says what was wrong and what the user can do. | BR-9 | D     |
-| U-3 | A `help` command lists all commands with their syntax for the current user role (customer, owner, courier).                                                            | BR-9 | D     |
-| U-4 | Turkish characters (ç, ğ, ı, ö, ş, ü, İ) in restaurant, item and district names are displayed correctly on the console (UTF-8).                                        |      | D     |
-| U-5 | The prompt shows the current user (e.g. `owner R01 >`), and one command switches the current user.                                                                     |      | D     |
-| U-6 | The console UI uses the glossary terms (Cart, Order, Menu item, Delivery fee, Subtotal, Total, Job) in all output.                                                     |      | I     |
+| ID  | Requirement                                                                                                                                                                                   | BR   | Check |
+|-----|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------|-------|
+| U-1 | Every monetary amount shown to the user has exactly two decimals followed by " TL" (e.g. `305.00 TL`). Checked on restaurant list, menu, cart and receipt.                                    | BR-5 | T, D  |
+| U-2 | Every Invalid input and every refusal (closed restaurant, minimum basket, wrong courier, service not available) produces one clear message that says what was wrong and what the user can do. | BR-9 | D     |
+| U-3 | A `help` command lists all commands with their syntax for the current user role (customer, owner, courier).                                                                                   | BR-9 | D     |
+| U-4 | Turkish characters (ç, ğ, ı, ö, ş, ü, İ) in restaurant, item and district names are displayed correctly on the console (UTF-8).                                                               |      | D     |
+| U-5 | The prompt shows the current user (e.g. `owner R01 >`), and one command switches the current user.                                                                                            |      | D     |
+| U-6 | The console client uses the glossary terms (Cart, Order, Menu item, Delivery fee, Subtotal, Total, Job) in all output.                                                                        |      | I     |
 
 ## R: Reliability
 
-| ID  | Requirement                                                                                                                                                                                                                                    | BR          | Check |
-|-----|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------|-------|
-| R-1 | Invalid input (unknown command, missing argument, non-numeric value, unknown id, wrong PIN, malformed e-mail) never terminates the program; the prompt returns.                                                                                | BR-9        | D     |
-| R-2 | No uncaught exception or stack trace is shown to the user during the demo script or when entering invalid values.                                                                                                                              | BR-9        | D     |
-| R-3 | A refused operation leaves the cart, the orders and the stored state unchanged.                                                                                                                                                                | BR-2, BR-14 | T     |
-| R-4 | Domain objects are validated in their constructors: a MenuItem with price ≤ 0, a Cart line with quantity outside 1 to 20 or a Customer with an invalid e-mail cannot be created.                                                               | BR-1, BR-8  | T     |
-| R-5 | Order numbers are unique and strictly increasing across all orders, also across restarts.                                                                                                                                                      | BR-6, BR-18 | T     |
-| R-6 | If a reference data file (`restaurants.json`, `districts.json`, `couriers.json`) is missing or malformed, the program prints a clear error and exits cleanly instead of starting with partial data.                                            | BR-9        | D     |
-| R-7 | Customers, orders (status, fee, courier), menu changes and couriers (online state, district, job) are restored after a restart; missing state means "nothing yet"; damaged state is reported and the program does not start with partial data. | BR-18       | T, D  |
-| R-8 | A DAL round trip (save, load into fresh repositories) returns the same customers, orders, menus and couriers; an operation that changes several tables runs in one transaction.                                                                | BR-18       | T     |
+| ID   | Requirement                                                                                                                                                                                                                                    | BR           | Check |
+|------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------|-------|
+| R-1  | Invalid input (unknown command, missing argument, non-numeric value, unknown id, wrong PIN, malformed e-mail) never terminates the program; the prompt returns.                                                                                | BR-9         | D     |
+| R-2  | No uncaught exception or stack trace is shown to the user during the demo script or when entering invalid values.                                                                                                                              | BR-9         | D     |
+| R-3  | A refused operation leaves the cart, the orders and the stored state unchanged.                                                                                                                                                                | BR-2, BR-14  | T     |
+| R-4  | Domain objects are validated in their constructors: a MenuItem with price ≤ 0, a Cart line with quantity outside 1 to 20 or a Customer with an invalid e-mail cannot be created.                                                               | BR-1, BR-8   | T     |
+| R-5  | Order numbers are unique and strictly increasing across all orders, also across restarts.                                                                                                                                                      | BR-6, BR-18  | T     |
+| R-6  | If the seed file of a service (`restaurants.json`, `districts.json`, `couriers.json`) is missing or malformed at the first start, the service prints a clear error and does not start with partial data.                                       | BR-9         | D     |
+| R-7  | Each service restores its own data after a restart: Catalog the menus, Ordering the customers, carts and orders, Delivery the couriers, jobs and waiting entries. Damaged data is reported and that service does not start.                    | BR-18        | T, D  |
+| R-8  | A DAL round trip in each service (save, then load with a new repository) returns the same objects; an operation that changes several tables runs in one transaction.                                                                           | BR-18        | T     |
+| R-9  | If another service does not answer, the caller refuses the operation with 503 and a clear message and leaves its own data unchanged. Example: Delivery is stopped while an owner accepts, so the order stays PLACED.                           | BR-9, BR-15  | T, D  |
+| R-10 | When one service is stopped, the others keep running and operations that do not need it still work. Example: an owner can list PLACED orders while Delivery is stopped.                                                                        |              | D     |
+| R-11 | When the stopped service runs again, the refused operation can be repeated; a repeated accept never creates a second job for the same order.                                                                                                   | BR-15, BR-16 | T, D  |
 
 ## P: Performance
 
-| ID  | Requirement                                                                                                                                | Check |
-|-----|--------------------------------------------------------------------------------------------------------------------------------------------|-------|
-| P-1 | Start-up (reference data and stored state loaded) takes at most 2 seconds.                                                                 | M     |
-| P-2 | Every read command (list, filter, view cart, list orders) responds within 200 ms; every command that writes to the database within 500 ms. | M     |
-| P-3 | `mvn -q test` finishes in under 60 seconds on a normal student laptop.                                                                     | M     |
+| ID  | Requirement                                                                                                                                                         | Check |
+|-----|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------|
+| P-1 | Each service starts (seed or saved data loaded) in at most 5 seconds.                                                                                               | M     |
+| P-2 | With all services running, every read command (list, filter, view cart, list orders) responds within 200 ms; every command that writes to a database within 500 ms. | M     |
+| P-3 | `python -m pytest` finishes in under 60 seconds on a normal student laptop.                                                                                         | M     |
+| P-4 | Every call from one service to another has a timeout of 2 seconds.                                                                                                  | T, I  |
 
 ## S: Supportability
 
-| ID   | Requirement                                                                                                                                                                                  | Check |
-|------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------|
-| S-1  | The code is split into the packages `ui`, `domain` and `dal` under `edu.marmara.cse3063.foodflow`; dependencies point `ui → domain ← dal`.                                                   | I     |
-| S-2  | No class in `domain` uses `System.out`, `System.in`, `java.io`, `java.sql`, Gson, file names, SQL or the real clock; the `ui` package contains no business rules (BR-1 to BR-18) and no SQL. | I     |
-| S-3  | Only `dal` references JDBC, SQLite, Gson or the data files; the repository interfaces live in `domain` and are implemented in `dal`.                                                         | I     |
-| S-4  | Each rule BR-1 to BR-18 is implemented in one class, named in the glossary or report.                                                                                                        | I     |
-| S-5  | All fields are private, collections are returned as copies or unmodifiable views, and there is no mutable static state except deliberate counters.                                           | I     |
-| S-6  | Class, method and field names follow the glossary and the naming conventions (PascalCase classes, camelCase methods, UPPER_SNAKE_CASE constants).                                            | I     |
-| S-7  | The README lets a new person build, test and run the application, including the SQLite set-up, with `mvn -q test` and `mvn -q compile exec:java` only.                                       | D     |
-| S-8  | A `java.time.Clock` and the repositories are passed in through constructors; objects are created and wired in one composition root in `main`.                                                | I     |
-| S-9  | The design diagrams (SSDs, DCD, design sequence diagrams, package diagram) are committed before the code (tag `i2-design`) and match the code at tag `iteration-2`.                          | I     |
-| S-10 | At least 10 JUnit tests check rules (at least one for each of BR-10 to BR-16) and one DAL round trip; they use neither the real clock nor the real state database.                           | T, I  |
-| S-11 | Every public class and public method of `domain` and `dal` has Javadoc; GRASP/SOLID decisions are marked with a comment in the code.                                                         | I     |
+| ID   | Requirement                                                                                                                                                                                             | Check |
+|------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------|
+| S-1  | Each service has the packages `api`, `domain` and `dal`; dependencies point `api → domain ← dal`.                                                                                                       | I     |
+| S-2  | No module in `domain` imports FastAPI, Pydantic, `sqlite3`, `httpx` or `json`, or reads the real clock; the routers and the console client contain no business rules (BR-1 to BR-18) and no SQL.        | I     |
+| S-3  | Only `dal` contains SQL, HTTP calls to other services and the reading of seed files; the repository and gateway Protocols live in `domain` and are implemented in `dal`.                                | I     |
+| S-4  | Each rule BR-1 to BR-18 belongs to one service (see `service-decomposition.md`) and is implemented there in one class.                                                                                  | I     |
+| S-5  | The order status changes only through the methods of `Order`, order lines are an immutable tuple, and there is no mutable global list of domain objects.                                                | I     |
+| S-6  | Class, method and attribute names follow the glossary and the Python naming conventions (PascalCase classes, snake_case methods and attributes, UPPER_SNAKE_CASE constants).                            | I     |
+| S-7  | The README lets a new person install, test and run the system with `pip install -r requirements.txt`, `python -m pytest` and the run script only.                                                       | D     |
+| S-8  | The clock, the repositories and the gateways are passed in through constructors; the objects of a service are created and connected in its `main.py`.                                                   | I     |
+| S-9  | The service design (D2 to D5) is committed before the service code, and all design diagrams match the code at tag `iteration-3`.                                                                        | I     |
+| S-10 | At least 10 pytest tests: domain rules, two API tests with `TestClient`, one DAL round trip and one domain test with a fake of another service; they use neither the real clock nor the real databases. | T, I  |
+| S-11 | Functions and methods have type hints; GRASP/SOLID decisions are marked in code comments or diagram notes.                                                                                              | I     |
+| S-12 | One command (`run.sh` or `run.ps1`) starts the three services and the console client, all with the same `FOODFLOW_TIME`.                                                                                | D     |
+| S-13 | Each service starts and is tested alone, on its own port and with its own database; no service imports the code or reads the data of another one.                                                       | T, I  |
 
 ## +: Additional categories
 
 | Category                   | Relevant?       | ID    | Requirement or reason                                                                                                                                                                                                                                                | Check |
 |----------------------------|-----------------|-------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------|
-| Design constraints         | Yes             | DC-1  | The system uses Java 21, Maven 3.9+, Gson, JUnit and `sqlite-jdbc`, with a console UI only.                                                                                                                                                                          | I     |
-| Design constraints         | Yes             | DC-2  | The architecture is three tiers: `ui`, `domain`, `dal` (see S-1).                                                                                                                                                                                                    | I     |
-| Design constraints         | Yes             | DC-3  | Persistence uses plain JDBC with `PreparedStatement`; no ORM or persistence framework, no reflection-based dumping of domain objects, no Java serialization.                                                                                                         | I     |
-| Implementation constraints | Yes             | IC-1  | Reference data is read from `data/restaurants.json`, `data/districts.json` and `data/couriers.json` and never changed at run time; no such data is hard-coded in Java.                                                                                               | I     |
-| Implementation constraints | Yes             | IC-2  | The state of the running system is stored in an SQLite database through our own DAL; the schema is in `docs/schema.sql`.                                                                                                                                             | I     |
+| Design constraints         | Yes             | DC-1  | The system uses Python 3.12+, FastAPI, `httpx`, `uvicorn` and pytest, with a console client only.                                                                                                                                                                    | I     |
+| Design constraints         | Yes             | DC-2  | The architecture is three services (Catalog 8001, Ordering 8002, Delivery 8003) with synchronous HTTP calls; each service has the tiers `api`, `domain`, `dal` (see S-1).                                                                                            | I     |
+| Design constraints         | Yes             | DC-3  | Persistence uses the standard `sqlite3` module with parameterised SQL; no ORM, no pickle, no dumping of objects with `__dict__`. Pydantic models are only for requests and responses.                                                                                | I     |
+| Implementation constraints | Yes             | IC-1  | Seed data is read from JSON files at the first start only: Catalog reads `restaurants.json`, Ordering `districts.json`, Delivery `couriers.json` and its own copy of `districts.json`. No such data is hard-coded in Python.                                         | I     |
+| Implementation constraints | Yes             | IC-2  | Each service stores its data in its own SQLite database through our own DAL; the schema is in `dal/schema.sql` of the service.                                                                                                                                       | I     |
 | Implementation constraints | Yes             | IC-3  | No mutable static lists of restaurants, orders or couriers exist.                                                                                                                                                                                                    | I     |
-| Implementation constraints | Yes             | IC-4  | The program uses the system clock by default; the option `--time=2026-11-20T21:30` starts the clock at the given moment, after which it runs normally.                                                                                                               | D     |
+| Implementation constraints | Yes             | IC-4  | Every service uses the system clock by default; `FOODFLOW_TIME=2026-11-20T21:30` starts the clock at the given moment, after which it runs normally.                                                                                                                 | D     |
 | Interface constraints      | Yes             | IF-1  | `restaurants.json` is UTF-8 with `restaurants[]` → `id`, `name`, `cuisine`, `district`, `minimumBasket`, `ownerPin`, `openingHours` (MONDAY to SUNDAY, `"HH:MM-HH:MM"`), `menu[]` (`id`, `name`, `category`, `price`, `available`). `deliveryFee` is no longer used. | T     |
 | Interface constraints      | Yes             | IF-2  | `districts.json` holds `districts[]`, `sameDistrictKm` and symmetric `distances[]` (`a`, `b`, `km`); `couriers.json` holds `couriers[]` (`id`, `name`, `district`, `pin`).                                                                                           | T     |
+| Interface constraints      | Yes             | IF-3  | The services and the client exchange UTF-8 JSON over HTTP. A refusal is `{"detail": "..."}` with 400, 404, 409 or 503. The endpoints are in `docs/api/`.                                                                                                             | T, I  |
 | Business rules / currency  | Yes             | BRU-1 | All amounts are in Turkish Lira (TL); the only payment method is cash on delivery.                                                                                                                                                                                   | D     |
-| Packaging / delivery       | Yes             | PK-1  | The submission is the tag `iteration-2` on `main` (and `i2-design`), plus `RAD.pdf`, `Design.pdf`, `I2-report.pdf` and the zip, uploaded by one team member only.                                                                                                    | I     |
+| Packaging / delivery       | Yes             | PK-1  | The submission is the tag `iteration-3` on `main`, plus `Analysis-Design.pdf`, `I3-report.pdf` and the zip, uploaded by one team member only.                                                                                                                        | I     |
 | Localisation / i18n        | Partly relevant | ,     | Only the Turkish characters in data need correct display (U-4). Multiple UI languages are not required.                                                                                                                                                              | ,     |
-| Concurrency / scalability  | Not relevant    | ,     | One user at a time, 6 restaurants, 35 items and 6 couriers; no multi-user or large-data needs in I2.                                                                                                                                                                 | ,     |
+| Concurrency / scalability  | Partly relevant | ,     | Few users and little data. Two changes of one order at the same time cannot overwrite each other, because Ordering checks the old status when it saves (BR-14).                                                                                                      | ,     |
 
 ## Consistency with BR-5, BR-9, BR-12 and BR-18
 
 - **BR-5 / BR-12:** F-9, F-13, F-22 and U-1 fix the formula (Total = Subtotal + Delivery fee, fee from distance) and the display format (two decimals + " TL").
-- **BR-9:** U-2, U-3, R-1, R-2 and R-6 require clear messages, no termination and no stack traces for Invalid input.
-- **BR-18:** R-5, R-7, R-8 and IC-2 require that state survives a restart and that damaged state stops the program.
+- **BR-9:** U-2, U-3, R-1, R-2, R-6 and R-9 require clear messages, no termination and no stack traces for Invalid input or a stopped service.
+- **BR-18:** R-5, R-7, R-8 and IC-2 require that the data of each service survives a restart and that damaged data stops only that service.
 
 ## Traceability: business rules → requirements
 
-| BR    | Requirements                |
-|-------|-----------------------------|
-| BR-1  | F-6, F-10, R-4              |
-| BR-2  | F-8, R-3                    |
-| BR-3  | F-7                         |
-| BR-4  | F-11                        |
-| BR-5  | F-9, U-1                    |
-| BR-6  | F-12, R-5                   |
-| BR-7  | F-13, F-14, F-18            |
-| BR-8  | F-1, F-2, R-4               |
-| BR-9  | U-2, U-3, R-1, R-2, R-6     |
-| BR-10 | F-3, F-19, F-20             |
-| BR-11 | F-21                        |
-| BR-12 | F-3, F-9, F-22              |
-| BR-13 | F-23, F-24                  |
-| BR-14 | F-23, F-25, R-3             |
-| BR-15 | F-27, F-28, F-29            |
-| BR-16 | F-26, F-30                  |
-| BR-17 | F-5, F-17, F-18             |
-| BR-18 | F-12, F-15, R-5, R-7, R-8   |
+| BR    | Requirements                 |
+|-------|------------------------------|
+| BR-1  | F-6, F-10, R-4               |
+| BR-2  | F-8, R-3                     |
+| BR-3  | F-7                          |
+| BR-4  | F-11                         |
+| BR-5  | F-9, U-1                     |
+| BR-6  | F-12, R-5                    |
+| BR-7  | F-13, F-14, F-18             |
+| BR-8  | F-1, F-2, R-4                |
+| BR-9  | U-2, U-3, R-1, R-2, R-6, R-9 |
+| BR-10 | F-3, F-19, F-20              |
+| BR-11 | F-21                         |
+| BR-12 | F-3, F-9, F-22               |
+| BR-13 | F-23, F-24                   |
+| BR-14 | F-23, F-25, R-3              |
+| BR-15 | F-27, F-28, F-29, R-9, R-11  |
+| BR-16 | F-26, F-30, R-11             |
+| BR-17 | F-5, F-17, F-18              |
+| BR-18 | F-12, F-15, R-5, R-7, R-8    |
