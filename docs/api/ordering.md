@@ -86,7 +86,7 @@ Each line total is unit price × quantity. Subtotal is the sum of line totals. T
 
 ## Calls made by Ordering
 
-The domain owns the [gateway Protocols](../diagrams/dcd-ordering.puml). `main.py` injects a clock starting at `FOODFLOW_TIME` or system time. The HTTP clients in `dal/clients.py` use synchronous `httpx` with a timeout on every call. These are the contracts Ordering needs from Catalog (8001) and Delivery (8003).
+The domain owns the [gateway Protocols](../diagrams/dcd-ordering.puml). `main.py` injects a clock starting at `FOODFLOW_TIME` or system time. The HTTP clients in `dal/clients.py` use synchronous `httpx` with a 2-second timeout on every call. `CATALOG_URL` and `DELIVERY_URL` replace the default `http://localhost:8001` and `http://localhost:8003`. These are the contracts Ordering needs from Catalog (8001) and Delivery (8003).
 
 | Gateway method | HTTP request | Result used by Ordering |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ For example, if a customer cancels while acceptance waits for Delivery, the stor
 
 **Refusals from Catalog and Delivery.** A 404 from Catalog, or from Delivery when `courier_for` asks about an unknown order, raises `NotFound` and the API returns 404. A closed restaurant, an unavailable item or a subtotal below the minimum raises `Conflict` and the API returns 409.
 
-**Unavailable service.** A timeout or connection failure raises `GatewayUnavailable`. The API returns 503 without saving local changes. For example, when Delivery is down during acceptance, return `{"detail":"Delivery is unavailable. Refresh the order and retry if it is still PLACED."}`. A retry uses the same order number so Delivery can return an existing job or queue entry if its reply was lost. A Catalog outage during checkout leaves the cart intact and creates no order.
+**Unavailable service.** A timeout, a connection failure or an unusable reply (such as a 500) raises `GatewayUnavailable`. The API returns 503 without saving local changes. For example, when Delivery is down during acceptance, return `{"detail":"Delivery is unavailable. Refresh the order and retry if it is still PLACED."}`. A retry uses the same order number so Delivery can return an existing job or queue entry if its reply was lost. A Catalog outage during checkout leaves the cart intact and creates no order.
 
 **Order lists (F-15, F-31).** Filter locally first. Sort both customer and restaurant lists by order number, lowest first. Only orders with an acceptance time need a courier lookup. A null courier then means waiting. For `PLACED`, `REJECTED` and `CANCELLED`, return null without calling Delivery. The owner's `PLACED` list therefore works during a Delivery outage.
 
