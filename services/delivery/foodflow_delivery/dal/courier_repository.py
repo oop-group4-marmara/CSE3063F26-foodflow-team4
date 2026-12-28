@@ -1,9 +1,9 @@
-import json
 import sqlite3
 from pathlib import Path
 
 from ..domain.courier import Courier
 from ..domain.repositories import CourierRepository
+from .seed_file import read_seed
 
 _SELECT = (
     "SELECT courier_id, name, pin, district, online, current_order_id FROM couriers"
@@ -18,9 +18,15 @@ class SqliteCourierRepository(CourierRepository):
         """Load the couriers on first start only. The caller commits."""
         if self._db.execute("SELECT 1 FROM couriers LIMIT 1").fetchone():
             return
-        rows = json.loads(path.read_text(encoding="utf-8"))["couriers"]
-        for row in rows:
-            self.add(Courier(row["id"], row["name"], row["pin"], row["district"]))
+        with read_seed(path) as data:
+            if not data["couriers"]:
+                raise ValueError("couriers must not be empty.")
+            for row in data["couriers"]:
+                self.add(Courier(row["id"], row["name"], row["pin"], row["district"]))
+
+    def all(self) -> list[Courier]:
+        rows = self._db.execute(f"{_SELECT} ORDER BY courier_id")
+        return [self._to_courier(row) for row in rows]
 
     def add(self, courier: Courier) -> None:
         self._db.execute(

@@ -37,6 +37,10 @@ class SqliteJobRepository(JobRepository):
             ),
         )
 
+    def all(self) -> list[Job]:
+        rows = self._db.execute(f"{_SELECT} ORDER BY order_id")
+        return [self._to_job(row) for row in rows]
+
     def get_by_order(self, order_id: int) -> Job | None:
         return self._fetch(f"{_SELECT} WHERE order_id = ?", (order_id,))
 
@@ -71,8 +75,10 @@ class SqliteJobRepository(JobRepository):
 
     def _fetch(self, query: str, parameters: tuple) -> Job | None:
         row = self._db.execute(query, parameters).fetchone()
-        if row is None:
-            return None
+        return None if row is None else self._to_job(row)
+
+    @staticmethod
+    def _to_job(row: tuple) -> Job:
         order_id, courier_id, district, status, assigned, picked_up, delivered = row
         return Job(
             order_id,
