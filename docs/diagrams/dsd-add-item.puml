@@ -1,93 +1,153 @@
 @startuml
-title Manage Cart - Add Item
+title DSD Add Item to Cart - Ordering 8002 -> Catalog 8001
 
-actor Customer as customer
-boundary ConsoleUI as console
-boundary CustomerMenu as ui
-entity "customer : Customer" as cust
-entity "cart : Cart" as cart
-entity "cartLine : CartLine" as cartLine
-entity "restaurant : Restaurant" as restaurant
-entity "openingHours : OpeningHours" as hours
-entity "menuItem : MenuItem" as menuItem
-participant "restaurantRepository : IRestaurantRepository" as restaurantRepo
-database "SQLite" as db
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 330
+skinparam NoteFontSize 11
 
-note over customer, cust
-    Precondition: The customer is registered and signed in (UC1).
-    CustomerMenu holds the signed-in customer, loaded with Customer.findByEmail(email).
+actor "customer\n(console client)" as customer
+
+box "Ordering service (8002)" #FFF4E6
+  participant "routes : ShoppingRoutes" as routes <<router>>
+  participant "shopping : Shopping" as shopping <<Controller>>
+  participant "customers : CustomerRepository" as customers
+  participant "clock : Clock" as clock
+  participant "catalog : CatalogGateway" as gw <<HttpCatalogClient>>
+  participant "cart : Cart" as cart
+  participant "line : CartLine" as line
+  participant "districts : DistrictRepository" as districts
+  participant "district : District" as district
+end box
+
+box "Catalog service (8001)" #EEF8EE
+  participant "catalogRoutes : RestaurantRoutes" as croutes <<router>>
+end box
+
+note over customer, shopping
+  The main line is the success path. Each break frame is a refusal that ends the request.
+  Precondition: the customer is registered (UC1).
+  Dashed arrows are return values. Calls that return None have no return arrow.
 end note
-customer -> console: Open customer menu
-console -> ui: Open customer menu
 
-customer -> ui: Enter restaurant ID, item ID and quantity
-ui -> cust: addItemToCart(String restaurantId, String itemId, int quantity, Clock clock): void
-cust -> restaurantRepo: findById(restaurantId)
-restaurantRepo -> db: Read menu items of the restaurant
-db --> restaurantRepo: Menu item rows
-restaurantRepo --> cust: Optional<Restaurant>
+== 1 - Load the customer and their cart ==
 
-alt Restaurant is missing
-    cust --> ui: IllegalArgumentException
-    ui --> customer: Restaurant not found.
-else Restaurant exists
-    cust -> restaurant: isOpen(clock)
-    restaurant -> hours: isOpen(clock)
-    note right of hours: Looks up today's interval
-    hours --> restaurant: open: boolean
-    restaurant --> cust: open: boolean
-
-    alt Restaurant is closed (BR-10)
-        cust --> ui: IllegalStateException
-        ui --> customer: The restaurant is closed.
-    else Restaurant is open
-        note right of cust: Find the item with itemId in the restaurant's menu.
-        alt Item ID is not in this restaurant's menu
-            cust --> ui: IllegalArgumentException
-            ui --> customer: Menu item not found.
-        else Item exists
-            cust -> menuItem: isAvailable()
-            menuItem --> cust: available: boolean
-            alt Item is unavailable (BR-17)
-                cust --> ui: IllegalStateException
-                ui --> customer: This item is unavailable.
-            else Item is available
-                cust -> cart: addItem(restaurant, menuItem, quantity)
-                alt Quantity is outside 1-20 (BR-1)
-                    cart --> cust: IllegalArgumentException
-                    cust --> ui: IllegalArgumentException
-                    ui --> customer: Quantity must be between 1 and 20.
-                else Cart holds another restaurant's items (BR-2)
-                    cart --> cust: IllegalStateException
-                    cust --> ui: IllegalStateException
-                    ui --> customer: Empty the cart to order from another restaurant.
-                else Cart already has a line for this item (BR-3)
-                    cart -> cartLine: incrementQuantity(quantity)
-                    alt New total quantity is above 20 (BR-1)
-                        cartLine --> cart: IllegalArgumentException
-                        cart --> cust: IllegalArgumentException
-                        cust --> ui: IllegalArgumentException
-                        ui --> customer: Quantity must be between 1 and 20.
-                    else New total quantity is valid
-                        cartLine --> cart: void
-                        cart --> cust: void
-                        cust --> ui: void
-                        ui --> customer: Display updated cart (lines, subtotal, fee, total)
-                    end
-                else No line for this item
-                    cart -> cartLine: <<create>> CartLine
-                    note right of cart
-                        Add the new line. If the cart was empty,
-                        set restaurantId to the restaurant's ID.
-                        The cart lives in memory only.
-                    end note
-                    cart --> cust: void
-                    cust --> ui: void
-                    ui --> customer: Display updated cart (lines, subtotal, fee, total)
-                end
-            end
-        end
-    end
+customer -> routes : POST /customers/{id}/cart/items\n{restaurantId, itemId, quantity}
+routes -> shopping : add_item(id : int, restaurant_id : str,\nitem_id : str, quantity : int) : tuple[Cart, Money]
+shopping -> customers : get(id : int) : Customer
+break customer is unknown
+  customers --> shopping : raises NotFound
+  shopping --> routes : raises NotFound
+  routes --> customer : 404 {"detail": "Customer not found."}
 end
+customers --> shopping : Customer (with address and cart)
+note over shopping, customers
+  Shopping edits a copy of the customer. A refusal
+  below therefore leaves the stored cart unchanged.
+end note
+shopping -> clock : now() : datetime
+clock --> shopping : at
 
+== 2 - Ask Catalog for the opening status and the live menu (BR-10, BR-17) ==
+
+shopping -> shopping : open_menu(restaurant_id : str, at : datetime) : Menu
+shopping -> gw : is_open(restaurant_id : str, at : datetime) : bool
+gw -> croutes : GET /restaurants/{id}/open?at={at}
+break Catalog does not answer (timeout or connection failure, on either call)
+  gw --> shopping : raises GatewayUnavailable
+  shopping --> routes : raises GatewayUnavailable
+  routes --> customer : 503 {"detail": "Catalog is unavailable."}
+end
+break restaurant is unknown (on either call)
+  croutes --> gw : 404 {"detail": "Restaurant not found."}
+  gw --> shopping : raises NotFound
+  shopping --> routes : raises NotFound
+  routes --> customer : 404 {"detail": "Restaurant not found."}
+end
+croutes --> gw : 200 OpenOut {restaurantId, at, open}
+gw --> shopping : bool
+break restaurant is closed (BR-10)
+  shopping --> routes : raises Conflict
+  routes --> customer : 409 {"detail": "The restaurant is closed."}
+end
+shopping -> gw : menu(restaurant_id : str) : Menu
+gw -> croutes : GET /restaurants/{id}/menu
+croutes --> gw : 200 MenuOut {restaurant, categories}
+gw --> shopping : Menu
+note over gw, croutes
+  dsd-place-order.puml shows both
+  calls inside Catalog.
+end note
+
+== 3 - Add the item to the cart (BR-1, BR-2, BR-3, BR-17) ==
+
+shopping -> cart : add_item(menu : Menu, item_id : str, quantity : int) : None
+break the cart holds items from another restaurant (BR-2)
+  cart --> shopping : raises Conflict
+  shopping --> routes : raises Conflict
+  routes --> customer : 409 {"detail": "Empty the cart before adding items\nfrom another restaurant."}
+end
+cart -> cart : item = menu.require_item(item_id : str) : Item
+break the item is not on the menu (404) or is unavailable (409, BR-17)
+  cart --> shopping : raises NotFound or Conflict
+  shopping --> routes : raises NotFound or Conflict
+  routes --> customer : 404 {"detail": "Item not found."}\nor 409 {"detail": "Ayran is unavailable."}
+end
+cart -> line ** : CartLine(item : Item, quantity : int)
+break the quantity is outside 1 to 20 (BR-1)
+  line --> cart : raises ValueError
+  cart --> shopping : raises ValueError
+  shopping --> routes : raises ValueError
+  routes --> customer : 400 {"detail": "The quantity of an item must be from 1 to 20."}
+end
+alt the cart has no line for this item
+  note over cart, line
+    Creator: Cart keeps the new line. The first
+    line also links the cart to the restaurant.
+  end note
+else the cart already has a line for this item (BR-3)
+  cart -> line : set_quantity(quantity : int) : None
+  note over cart, line
+    Sets the old quantity plus the new one on the existing line.
+    If the sum is above 20, set_quantity raises the same ValueError.
+  end note
+end
+shopping -> cart : refresh(menu : Menu) : None
+note over cart
+  All lines take the current name,
+  price and availability.
+end note
+
+== 4 - Calculate the fee and save the cart (BR-5, BR-12, BR-18) ==
+
+shopping -> shopping : fee(origin : str, address : Address) : Money
+shopping -> districts : get(name : str) : District
+districts --> shopping : District (of the restaurant)
+shopping -> district : delivery_fee_to(destination : str) : Money
+district --> shopping : fee : Money
+shopping -> customers : save(customer : Customer) : Customer
+customers --> shopping : Customer
+shopping --> routes : (Cart, fee)
+routes --> customer : 200 CartOut {restaurantId, lines, subtotal, deliveryFee, total}
+
+note over customer, shopping
+  ValueError: 400. NotFound: 404. Conflict: 409. GatewayUnavailable: 503.
+  A malformed request is refused with 400 before Shopping is called.
+  The router logs every request and refusal in logs/ordering.log.
+end note
+
+legend bottom
+  Change log (I2 -> I3): HTTP calls to Catalog replace the shared Restaurant and MenuItem objects.
+  The cart is now saved with the customer, where I2 kept it only in memory.
+
+  GRASP:
+  Controller = Shopping
+  Information Expert = Cart, CartLine, District
+  Creator = Cart (CartLine)
+  Protected Variations = CatalogGateway
+
+  SOLID:
+  Dependency Inversion = Ordering's domain owns CatalogGateway and its
+  repositories and HttpCatalogClient & Sqlite classes implement them.
+endlegend
 @enduml

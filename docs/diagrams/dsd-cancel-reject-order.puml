@@ -1,0 +1,120 @@
+@startuml
+title DSD Cancel and Reject Order - Ordering 8002
+
+skinparam shadowing false
+skinparam sequenceMessageAlign left
+skinparam maxMessageSize 330
+skinparam NoteFontSize 11
+
+actor "customer\n(console client)" as customer
+actor "owner\n(console client)" as owner
+
+box "Ordering service (8002)" #FFF4E6
+  participant "routes : OrderRoutes" as routes <<router>>
+  participant "actions : OrderActions" as actions <<Controller>>
+  participant "orders : OrderRepository" as orders
+  participant "order : Order" as order
+  participant "status : OrderStatus" as status
+end box
+
+note over customer, actions
+  The main line is the success path. Each break frame is a refusal that ends the request.
+  Precondition: order #1002 of customer 7 at restaurant R01 is stored.
+  Dashed arrows are return values. Calls that return None have no return arrow.
+end note
+
+== Cancel: the customer who placed the order, only while it is PLACED (BR-13, BR-14) ==
+
+customer -> routes : POST /orders/1002/cancel {"customerId": 7}
+routes -> actions : cancel(id : int, customer_id : int) : Order
+actions -> orders : get(id : int) : Order
+break order is unknown
+  orders --> actions : raises NotFound
+  actions --> routes : raises NotFound
+  routes --> customer : 404 {"detail": "Order not found."}
+end
+orders --> actions : Order
+note over actions, orders
+  OrderActions keeps expected_status = order.status
+  and changes a copy of the order.
+end note
+actions -> order : cancel(customer_id : int) : None
+break the order belongs to another customer
+  order --> actions : raises NotFound
+  actions --> routes : raises NotFound
+  routes --> customer : 404 {"detail": "Order not found."}
+end
+order -> status : require_transition_to(target : OrderStatus) : None
+break the order is no longer PLACED
+  status --> order : raises Conflict
+  order --> actions : raises Conflict
+  actions --> routes : raises Conflict
+  routes --> customer : 409 {"detail": "Cannot change an order\nfrom ACCEPTED to CANCELLED."}
+end
+note over order : status = CANCELLED (final)
+actions -> orders : save(order : Order, expected_status : OrderStatus) : None
+break the stored status changed since it was read, for example by an acceptance
+  orders --> actions : raises OrderStatusConflict
+  actions --> routes : raises OrderStatusConflict
+  routes --> customer : 409 {"detail": "Order status changed. Refresh the order."}
+end
+actions --> routes : Order
+routes --> customer : 200 StatusOut {orderId, status: CANCELLED}
+
+== Reject: the owner of the restaurant, only while it is PLACED and with a reason (BR-13, BR-14) ==
+
+owner -> routes : POST /orders/1002/reject {"reason": "Out of bread"}\nX-Restaurant-Id: R01
+routes -> actions : reject(id : int, owner_id : str, reason : str) : Order
+actions -> actions : for_owner(id : int, owner_id : str) : Order
+actions -> orders : get(id : int) : Order
+orders --> actions : Order
+break the order is unknown or belongs to another restaurant
+  actions --> routes : raises NotFound
+  routes --> owner : 404 {"detail": "Order not found."}
+end
+actions -> order : reject(reason : str) : None
+order -> status : require_transition_to(target : OrderStatus) : None
+break the order is no longer PLACED
+  status --> order : raises Conflict
+  order --> actions : raises Conflict
+  actions --> routes : raises Conflict
+  routes --> owner : 409 {"detail": "Cannot change an order\nfrom ACCEPTED to REJECTED."}
+end
+break the reason is blank
+  order --> actions : raises ValueError
+  actions --> routes : raises ValueError
+  routes --> owner : 400 {"detail": "Enter a rejection reason."}
+end
+note over order
+  status = REJECTED (final)
+  and the reason is stored.
+end note
+actions -> orders : save(order : Order, expected_status : OrderStatus) : None
+note over orders
+  Refuses a changed status
+  with 409, as for cancel.
+end note
+actions --> routes : Order
+routes --> owner : 200 StatusOut {orderId, status: REJECTED}
+
+note over customer, actions
+  Neither operation calls Catalog or Delivery, because a PLACED order has no courier.
+  If an acceptance is running at the same time, dsd-pickup-deliver.puml (failure scenario 5)
+  shows how Delivery removes the job it may have created.
+  A malformed request is refused with 400 before OrderActions is called.
+  The router logs every request and refusal in logs/ordering.log.
+end note
+
+legend bottom
+  Change log (I2 -> I3): one diagram replaces dsd-cancel-order and dsd-reject-order. HTTP requests
+  replace the console calls to Customer and Restaurant, and saving now checks the expected status.
+
+  GRASP:
+  Controller = OrderActions
+  Information Expert = Order (its customer), OrderStatus (the allowed changes)
+
+  SOLID:
+  Single Responsibility = OrderStatus alone holds the rules of BR-14.
+  Dependency Inversion = the domain owns OrderRepository and SqliteOrderRepository implements it.
+endlegend
+@enduml
