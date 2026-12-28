@@ -1,59 +1,77 @@
 @startuml
-title FoodFlow 3 Layer Package Architecture Diagram
+title FoodFlow - Iteration 3 package diagram: three tiers per service
 skinparam packageStyle folder
-skinparam linetype ortho
+skinparam shadowing false
+skinparam nodesep 25
+skinparam ranksep 45
 
-package "edu.marmara.cse3063.foodflow" {
+package "foodflow_client" as client #F1F5F9 {
+  [main, http, render\ncustomer_menu\nowner_menu\ncourier_menu] as clientCode
+}
 
-  package "ui" {
-    [App]
-    [ConsoleUI]
-    [CustomerMenu]
-    [OwnerMenu]
-    [CourierMenu]
+package "foodflow_catalog (8001)" as catalog {
+  package "api" as cApi #F1F6FC {
+    [app, routes\nschemas, errors] as cApiCode
   }
-
-  package "domain" {
-    package "models" {
-      [Seeder]
-      [Customer]
-      [Cart]
-      [CartLine]
-      [Address]
-      [Restaurant]
-      [MenuItem]
-      [OpeningHours]
-      [Order]
-      [OrderLine]
-      [OrderStatus]
-      [Courier]
-      [District]
-    }
-
-    package "repositories" {
-      interface IReferenceDataLoader
-      interface ICustomerRepository
-      interface IRestaurantRepository
-      interface IOrderRepository
-      interface ICourierRepository
-      interface IDistrictRepository
-    }
+  package "domain" as cDomain #F6FAF7 {
+    [catalog, restaurant\nmenu_item, opening_hours\nmoney, errors] as cDomainCode
+    [repositories, clock\n<<Protocol>>] as cPorts
   }
-
-  package "dal" {
-    [DatabaseManager]
-    [JsonReferenceDataLoader]
-    [SqliteCustomerRepository]
-    [SqliteRestaurantRepository]
-    [SqliteOrderRepository]
-    [SqliteCourierRepository]
-    [JsonDistrictRepository]
+  package "dal" as cDal #FFF8EC {
+    [restaurant_repository\nclock] as cDalCode
   }
 }
 
-' Dependencies: ui -> domain <- dal (DIP)
-ui ..> models : invokes domain methods & Seeder
-models ..> repositories : loads, seeds & saves aggregates
-dal ..|> repositories : implements (DIP)
-dal ..> models : hydrates & persists
+package "foodflow_ordering (8002)" as ordering {
+  package "api" as oApi #F1F6FC {
+    [routes, schemas\nerrors] as oApiCode
+  }
+  package "domain" as oDomain #F6FAF7 {
+    [shopping, order_actions\ncustomer, cart, order\norder_status, district, money\ncatalog_types, errors] as oDomainCode
+    [repositories, gateways\nclock\n<<Protocol>>] as oPorts
+  }
+  package "dal" as oDal #FFF8EC {
+    [customer_repository\norder_repository\ndistrict_repository\nclients, clock] as oDalCode
+  }
+}
+
+package "foodflow_delivery (8003)" as delivery {
+  package "api" as dApi #F1F6FC {
+    [routes, schemas\nerrors] as dApiCode
+  }
+  package "domain" as dDomain #F6FAF7 {
+    [delivery_desk, dispatcher\ncourier, job, waiting\ndistrict_map, order_info, errors] as dDomainCode
+    [repositories, gateways\nclock\n<<Protocol>>] as dPorts
+  }
+  package "dal" as dDal #FFF8EC {
+    [unit_of_work\ncourier_repository\njob_repository\nwaiting_repository\ndistrict_repository\nclients, clock] as dDalCode
+  }
+}
+
+clientCode ..> cApiCode : HTTP
+clientCode ..> oApiCode : HTTP
+clientCode ..> dApiCode : HTTP
+
+cApiCode ..> cDomainCode
+oApiCode ..> oDomainCode
+dApiCode ..> dDomainCode
+
+cDomainCode ..> cPorts
+oDomainCode ..> oPorts
+dDomainCode ..> dPorts
+
+cPorts <|.. cDalCode
+oPorts <|.. oDalCode
+dPorts <|.. dDalCode
+
+legend bottom
+  In every service: api -> domain <- dal. The dal implements the Protocols of the domain (DIP).
+  main.py in each service connects the three tiers. No service imports another service.
+  The clients module in dal calls the other services over HTTP (see component-services.puml).
+
+  **Change log (I2 to I3)**
+  - The single Java package (ui, domain, dal) became three Python services and a console client.
+  - The ui tier became the console client. Each service has an api tier instead.
+  - The gateways are new, because a service now asks another service over HTTP.
+endlegend
 @enduml

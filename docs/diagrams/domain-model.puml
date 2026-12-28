@@ -1,12 +1,13 @@
 @startuml
-' Iteration 2 domain model (D3)
-' Conceptual: concepts, attributes, associations; no operations, no Java types, no software classes.
-' Attribute names use the brief's vocabulary so they match the glossary and, later, the code.
+title FoodFlow - Iteration 3 domain model (D1)
+' Conceptual: concepts, attributes and associations. No operations and no Python types.
+' Attribute names use the brief's vocabulary so they match the glossary.
 hide circle
 hide empty methods
 skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
 
-' ---------- Places and distances ----------
+' ---------- Places, known by all three services ----------
 class District {
   name {unique}
 }
@@ -15,90 +16,105 @@ class Distance {
   km
 }
 
-class Address <<value object>> {
-  street
+package "Catalog" #F1F6FC {
+  class Restaurant {
+    id {unique}
+    name
+    cuisine
+    minimumBasket
+  }
+
+  class OpeningHours {
+    dayOfWeek
+    openingTime
+    closingTime
+  }
+
+  class Owner {
+    pin
+  }
+
+  class MenuItem {
+    id {unique}
+    name
+    category
+    price
+    isAvailable
+  }
 }
 
-' ---------- Restaurant side ----------
-class Restaurant {
-  id {unique}
-  name
-  cuisine
-  minimumBasket
+package "Ordering" #F6FAF7 {
+  class Customer {
+    name
+    email {unique}
+  }
+
+  class Address <<value object>> {
+    street
+  }
+
+  class Cart {
+    /subtotal
+    /deliveryFee
+    /total
+  }
+
+  class CartLine {
+    quantity
+    /lineTotal
+  }
+
+  class Order {
+    orderNumber {unique}
+    status
+    paymentMethod
+    restaurantName
+    restaurantDistrict
+    placedAt
+    /subtotal
+    deliveryFee
+    /total
+    preparationTime
+    acceptedAt
+    rejectionReason
+  }
+
+  class OrderLine {
+    itemName
+    unitPrice
+    quantity
+    /lineTotal
+  }
+
+  enum OrderStatus {
+    PLACED
+    ACCEPTED
+    READY
+    PICKED_UP
+    DELIVERED
+    REJECTED
+    CANCELLED
+  }
 }
 
-class OpeningHours {
-  dayOfWeek
-  openingTime
-  closingTime
-}
+package "Delivery" #FFF8EC {
+  class Courier {
+    id {unique}
+    name
+    pin
+    isOnline
+  }
 
-class Owner {
-  pin
-}
+  class Job {
+    status
+    assignedAt
+    pickedUpAt
+    deliveredAt
+  }
 
-class MenuItem {
-  id {unique}
-  name
-  category
-  price
-  isAvailable
-}
-
-' ---------- Customer side ----------
-class Customer {
-  name
-  email {unique}
-}
-
-class Cart {
-  /subtotal
-  /deliveryFee
-  /total
-}
-
-class CartLine {
-  quantity
-  /lineTotal
-}
-
-' ---------- Orders ----------
-class Order {
-  orderNumber {unique}
-  status
-  paymentMethod
-  placedAt
-  /subtotal
-  deliveryFee
-  /total
-  preparationTime
-  acceptedAt
-  rejectionReason
-}
-
-class OrderLine {
-  itemName
-  unitPrice
-  quantity
-  /lineTotal
-}
-
-enum OrderStatus {
-  PLACED
-  ACCEPTED
-  READY
-  PICKED_UP
-  DELIVERED
-  REJECTED
-  CANCELLED
-}
-
-' ---------- Couriers ----------
-class Courier {
-  id {unique}
-  name
-  pin
-  isOnline
+  class WaitingEntry {
+    queuedAt
+  }
 }
 
 ' ---------- Associations ----------
@@ -112,7 +128,7 @@ Restaurant "1" *-- "0..7" OpeningHours : is open during >
 Restaurant "1" -- "0..*" MenuItem : offers >
 
 Customer "1" *-- "1" Cart : maintains >
-Customer "0..1" -- "0..1" Address : registers >
+Customer "0..1" -- "1" Address : registers >
 Cart "0..*" -- "0..1" Restaurant : selects >
 Cart "1" *-- "0..*" CartLine : contains >
 CartLine "0..*" -- "1" MenuItem : refers to >
@@ -121,7 +137,11 @@ Customer "1" -- "0..*" Order : places >
 Restaurant "1" -- "0..*" Order : receives >
 Order "0..1" -- "1" Address : ships to >
 Order "1" *-- "1..*" OrderLine : records >
-Order "0..*" -- "0..1" Courier : is delivered by >
+Order "0..*" -- "1" OrderStatus : has >
+
+Order "1" -- "0..1" Job : is delivered as >
+Order "1" -- "0..1" WaitingEntry : waits as >
+Courier "1" -- "0..*" Job : performs >
 
 ' ---------- Visible constraints ----------
 note right of Distance
@@ -129,31 +149,31 @@ note right of Distance
   Inside one district: sameDistrictKm = 2.0 (BR-12)
 end note
 
-note right of Owner
-  Identified by the restaurant id and the PIN.
-  The data gives an owner no other attributes.
-end note
-
 note bottom of OrderLine
   Copies name and price at placement;
   no link to the live MenuItem (BR-7, BR-17)
 end note
 
-note right of Address
-  Value object: an order keeps its own
-  copy of the delivery address (BR-7)
+note bottom of Job
+  A courier has at most one job
+  that is not yet DELIVERED (BR-16)
 end note
 
-note right of Courier
-  At most one active job: an assigned
-  order not yet DELIVERED (BR-16)
+note bottom of WaitingEntry
+  Used while no courier is free.
+  The oldest is assigned first (BR-15)
 end note
 
-note bottom of OrderStatus
-  PLACED -> ACCEPTED -> READY -> PICKED_UP -> DELIVERED
-  PLACED -> REJECTED,  PLACED -> CANCELLED
-  REJECTED, CANCELLED, DELIVERED are final (BR-14)
-end note
+legend bottom
+  **Change log (I2 to I3)**
+  - Concepts are grouped by the service that owns their data (Catalog, Ordering, Delivery).
+  - Job and WaitingEntry are new: Delivery keeps the assignment, so Order has no direct link to Courier.
+  - Order also copies the restaurant name and district, so Ordering can accept it without asking Catalog.
+  - A customer always has an address, because it is required at registration.
+  - The status rules moved to order-state-machine.puml.
+  A line between two services is a reference by ID, not a shared table.
+  An order keeps its own copy of the delivery address (BR-7).
+endlegend
 
 ' ---------- Business rules ----------
 ' BR-1: MenuItem.price is positive. CartLine.quantity is a whole number in 1..20.
@@ -172,13 +192,13 @@ end note
 '        restaurant's district and the delivery district; fixed at placement.
 ' BR-13: Accept a PLACED order with a preparationTime of 5..90 minutes, or reject it with a
 '        rejectionReason. The customer may cancel only while PLACED.
-' BR-14: Order status transitions (see note on OrderStatus).
-' BR-15: On ACCEPTED, assign the nearest online courier without a job (courier's current
-'        district -> restaurant's district; tie -> lowest courier id). Otherwise the order waits;
-'        waiting orders are assigned in acceptedAt order when a courier becomes free.
+' BR-14: Order status transitions (see order-state-machine.puml).
+' BR-15: On acceptance, assign the nearest online courier without a job (courier's current
+'        district -> restaurant's district; tie -> lowest courier id). Otherwise the order waits.
+'        The oldest waiting order is assigned when a courier becomes free.
 '        After delivery, the courier is in the delivery district.
 ' BR-16: At most one active job per courier; only the assigned courier picks up (requires READY)
 '        and delivers; a courier with a job cannot go offline.
 ' BR-17: Unavailable items cannot be added to a cart; placing is refused while the cart holds one.
-' BR-18: Customers, orders, menus and couriers are persisted and restored at start-up.
+' BR-18: Each service saves and restores its own data.
 @enduml

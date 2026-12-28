@@ -1,0 +1,44 @@
+@startuml
+title FoodFlow - Order state machine (BR-14)
+hide empty description
+skinparam shadowing false
+
+[*] --> PLACED : customer places the order
+
+PLACED --> ACCEPTED : owner accepts\n[5 to 90 minutes and Delivery answers]
+PLACED --> REJECTED : owner rejects\n[reason given]
+PLACED --> CANCELLED : customer cancels
+
+ACCEPTED --> READY : owner marks ready
+READY --> PICKED_UP : assigned courier picks up
+PICKED_UP --> DELIVERED : assigned courier delivers
+
+REJECTED --> [*]
+CANCELLED --> [*]
+DELIVERED --> [*]
+
+note right of ACCEPTED
+  Delivery returns a courier or
+  "waiting". Both are accepted (BR-15).
+end note
+
+note left of PLACED
+  If Delivery does not answer,
+  the order stays PLACED (503).
+end note
+
+note right of PICKED_UP
+  Delivery checks the courier (BR-16),
+  then asks Ordering to change the status.
+end note
+
+legend bottom
+  Every other change is refused with 409. The rule is in OrderStatus, in the Ordering service.
+
+  **Change log (I2 to I3)**
+  - New diagram. In I2 the states were only a note in the domain model.
+  - The states and the allowed changes are the same as in I2.
+  - Accepting now needs an answer from the Delivery service.
+  - Pick-up and delivery now reach Ordering as HTTP calls from Delivery.
+endlegend
+@enduml
