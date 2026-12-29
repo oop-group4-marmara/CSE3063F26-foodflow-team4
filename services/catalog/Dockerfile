@@ -1,0 +1,21 @@
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+
+WORKDIR /app
+
+COPY pyproject.toml requirements.txt ./
+COPY services/catalog ./services/catalog
+COPY services/ordering ./services/ordering
+COPY services/delivery ./services/delivery
+COPY client ./client
+COPY data ./data
+COPY docs/schema.sql ./docs/schema.sql
+
+RUN pip install --no-cache-dir -e .
+
+EXPOSE 8001
+
+CMD ["python", "-m", "uvicorn", "foodflow_catalog.main:app", \
+     "--app-dir", "/app/services/catalog", "--host", "0.0.0.0", "--port", "8001"]

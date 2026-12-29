@@ -1,0 +1,104 @@
+services:
+  catalog:
+    build:
+      context: .
+      dockerfile: services/catalog/Dockerfile
+    environment:
+      FOODFLOW_TIME: "${FOODFLOW_TIME:-2026-11-20T21:30}"
+    ports:
+      - "8001:8001"
+    volumes:
+      - catalog-data:/app/data/state
+      - catalog-logs:/app/logs
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/openapi.json', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  ordering:
+    build:
+      context: .
+      dockerfile: services/ordering/Dockerfile
+    environment:
+      FOODFLOW_TIME: "${FOODFLOW_TIME:-2026-11-20T21:30}"
+      CATALOG_URL: "http://catalog:8001"
+      DELIVERY_URL: "http://delivery:8003"
+    ports:
+      - "8002:8002"
+    volumes:
+      - ordering-data:/app/data/state
+      - ordering-logs:/app/logs
+    depends_on:
+      catalog:
+        condition: service_healthy
+      delivery:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/openapi.json', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  delivery:
+    build:
+      context: .
+      dockerfile: services/delivery/Dockerfile
+    environment:
+      FOODFLOW_TIME: "${FOODFLOW_TIME:-2026-11-20T21:30}"
+      ORDERING_URL: "http://ordering:8002"
+    ports:
+      - "8003:8003"
+    volumes:
+      - delivery-data:/app/data/state
+      - delivery-logs:/app/logs
+    depends_on:
+      ordering:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/openapi.json', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  client:
+    build:
+      context: .
+      dockerfile: services/ordering/Dockerfile
+    command: ["python", "-m", "foodflow_client.main"]
+    environment:
+      CATALOG_URL: "http://catalog:8001"
+      ORDERING_URL: "http://ordering:8002"
+      DELIVERY_URL: "http://delivery:8003"
+    depends_on:
+      catalog:
+        condition: service_healthy
+      ordering:
+        condition: service_healthy
+      delivery:
+        condition: service_healthy
+    stdin_open: true
+    tty: true
+
+volumes:
+  catalog-data:
+  catalog-logs:
+  ordering-data:
+  ordering-logs:
+  delivery-data:
+  delivery-logs:

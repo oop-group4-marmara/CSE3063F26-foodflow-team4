@@ -5,9 +5,12 @@ from urllib.parse import quote
 
 import httpx
 
-CATALOG = "http://127.0.0.1:8001"
-ORDERING = "http://127.0.0.1:8002"
-DELIVERY = "http://127.0.0.1:8003"
+import os
+
+CATALOG = os.getenv("CATALOG_URL", "http://127.0.0.1:8001")
+ORDERING = os.getenv("ORDERING_URL", "http://127.0.0.1:8002")
+DELIVERY = os.getenv("DELIVERY_URL", "http://127.0.0.1:8003")
+
 
 
 class ServiceError(Exception):

@@ -1,4 +1,5 @@
 import os
+import time
 from datetime import datetime
 from decimal import Decimal
 from json import JSONDecodeError
@@ -13,6 +14,8 @@ from ..domain.gateways import CatalogGateway, DeliveryGateway
 from ..domain.money import Money
 
 TIMEOUT = httpx.Timeout(2.0)
+DELIVERY_ATTEMPTS = 3
+DELIVERY_RETRY_DELAY = 0.25
 
 
 class HttpCatalogClient(CatalogGateway):
@@ -61,9 +64,61 @@ class HttpDeliveryClient(DeliveryGateway):
     def courier_for(self, order_id: int) -> str | None:
         return self._courier("GET", f"/assignments/{order_id}")
 
-    def _courier(self, method: str, path: str, body: dict[str, Any] | None = None) -> str | None:
-        request = self._client.build_request(method, path, json=body, timeout=self._timeout)
-        return _send(self._client, request, "Delivery", "Order")["courierId"]
+    def _courier(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+    ) -> str | None:
+        last_error: httpx.HTTPError | None = None
+
+        for attempt in range(DELIVERY_ATTEMPTS):
+            request = self._client.build_request(
+                method,
+                path,
+                json=body,
+                timeout=self._timeout,
+            )
+
+            try:
+                response = self._client.send(request)
+
+                if response.status_code == 404:
+                    raise NotFound("Order")
+
+                if response.status_code == 400:
+                    try:
+                        detail = response.json()["detail"]
+                    except (JSONDecodeError, KeyError, TypeError) as error:
+                        raise GatewayUnavailable("Delivery") from error
+                    raise ValueError(detail)
+
+                if response.status_code == 503:
+                    if attempt + 1 < DELIVERY_ATTEMPTS:
+                        time.sleep(DELIVERY_RETRY_DELAY)
+                        continue
+                    raise GatewayUnavailable("Delivery")
+
+                response.raise_for_status()
+
+                try:
+                    data = response.json()
+                except JSONDecodeError as error:
+                    raise GatewayUnavailable("Delivery") from error
+
+                if not isinstance(data, dict) or "courierId" not in data:
+                    raise GatewayUnavailable("Delivery")
+
+                return data["courierId"]
+
+            except httpx.HTTPError as error:
+                last_error = error
+                if attempt + 1 < DELIVERY_ATTEMPTS:
+                    time.sleep(DELIVERY_RETRY_DELAY)
+                    continue
+                raise GatewayUnavailable("Delivery") from last_error
+
+        raise GatewayUnavailable("Delivery")
 
 
 def _connect(variable: str, default: str) -> httpx.Client:
