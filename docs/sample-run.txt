@@ -1,343 +1,1391 @@
-FoodFlow - Iteration 3 End-to-End Demo
-======================================
+FoodFlow - sample console session (Iteration 3)
+================================================
 
-Issue: #194
-Branch: feature/demo-script
-Record date: 2026-12-29
-Environment: macOS, Python 3.12+, FastAPI, pytest
-Clock: FOODFLOW_TIME=2026-11-20T21:30
-Status: PENDING - run and replace placeholders with actual output
+Recorded on 2026-12-29 (macOS, Python 3.12.4) from a real run of the three
+services and the console client, starting with no saved state (data/state/ and
+logs/ removed). Each service ran in its own process:
 
-Architecture
-------------
-Catalog:  http://127.0.0.1:8001
-Ordering: http://127.0.0.1:8002
-Delivery: http://127.0.0.1:8003
-Console:  python -m foodflow_client.main
+    export FOODFLOW_TIME=2026-11-20T21:30
+    python -m uvicorn foodflow_catalog.main:app --port 8001
+    python -m uvicorn foodflow_ordering.main:app --port 8002
+    python -m uvicorn foodflow_delivery.main:app --port 8003
 
-Catalog log:  logs/catalog.log
-Ordering log: logs/ordering.log
-Delivery log: logs/delivery.log
+    python -m foodflow_client.main
 
-Seed data
----------
-Owner: R01 / PIN 1971
-Couriers: C01 / PIN 3217, C06 / PIN 6655
-Customer: Ada, Kadıköy
-Address: Moda Cad. 1
-R01-01: Lahmacun, 150.00 TL
-R01-04: Mercimek Çorbası, unavailable
-Delivery fee: 29.00 TL
-Minimum basket: 150.00 TL
-Total: 179.00 TL
+2026-11-20 is a Friday: Kebapçı Mehmet (R01) is open until 00:30. Everything
+after "Your choice:", the "owner R01 >" and "courier C01 >" prompts and the
+other prompts was typed by the user; the rest is the program's output, unedited.
 
-Preparation
-------------
+What the session shows
+----------------------
+Step 2  The test suites pass and the three services start.
+Step 3  Owner R01 (PIN 1971) changes the price of Lahmacun (R01-01) from 140.00
+        TL to 150.00 TL, puts it back on sale (it is unavailable in the seed
+        data) and marks Mercimek Çorbası (R01-04) unavailable. Couriers C06 and
+        C01, both in Kadıköy, go online.
+Step 4  Ada registers with a Kadıköy address. Adding R01-04 is refused. A cart
+        of 135.00 TL is refused at checkout: the 29.00 TL delivery fee does not
+        count towards the 150.00 TL minimum. The cart is kept and no order is
+        created. One Lahmacun is then ordered for 150.00 + 29.00 = 179.00 TL.
+Step 5  The owner accepts order #1. C01 is assigned, as the tie with C06 goes to
+        the lowest courier ID. C06 cannot pick up the order. C01 picks it up and
+        delivers it, and Ada sees it as DELIVERED.
+Step 6  Delivery is stopped. Ada places order #2 and the owner tries to accept
+        it: the refusal is a single line and the order is still PLACED. After
+        Delivery starts again, neither courier has an active order.
+Step 7  All services are stopped and started again. The orders, the menu changes
+        and the couriers' online states are still there, and accepting order #2
+        now succeeds.
 
-Run from the repository root:
-
-    rm -rf data/state logs
-    python -m pip install -e .
-
-Run the test suites:
+------------------------------------------------------------------------
+Step 2 - Test suites
+------------------------------------------------------------------------
 
     pytest -q services/catalog/tests
+    130 passed, 1 warning in 1.31s
+
     pytest -q services/ordering/tests
+    252 passed, 1 warning in 2.01s
+
     pytest -q services/delivery/tests
-    pytest -q tests/in_process/test_scenario.py
+    113 passed, 1 warning in 0.92s
 
-Step 2 - Start all services
----------------------------
+    pytest -q tests/in_process
+    6 passed, 1 warning in 0.16s
 
-Terminal 1:
-
-    export FOODFLOW_TIME=2026-11-20T21:30
-    python -m uvicorn foodflow_catalog.main:app \
-      --app-dir services/catalog --host 127.0.0.1 --port 8001
-
-Terminal 2:
-
-    export FOODFLOW_TIME=2026-11-20T21:30
-    python -m uvicorn foodflow_ordering.main:app \
-      --app-dir services/ordering --host 127.0.0.1 --port 8002
-
-Terminal 3:
-
-    export FOODFLOW_TIME=2026-11-20T21:30
-    python -m uvicorn foodflow_delivery.main:app \
-      --app-dir services/delivery --host 127.0.0.1 --port 8003
-
-Terminal 4:
-
-    python -m foodflow_client.main
-
-Expected results:
-- All three services return HTTP responses.
-- Catalog starts on 8001.
-- Ordering starts on 8002.
-- Delivery starts on 8003.
-- No service crashes or loses its own persisted data.
-
+------------------------------------------------------------------------
 Step 3 - Restaurant owner and couriers
---------------------------------------
+------------------------------------------------------------------------
 
-Owner R01 logs in.
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
 
-Expected owner commands:
+Your choice: 3
+Restaurant ID: R01
+PIN: 1971
 
-1. Change R01-01 price to 150.00 TL.
-2. Mark R01-04 unavailable.
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 3
+Item ID: R01-01
+Price (TL): 150
+Price of R01-01 is now 150.00 TL.
 
-Verify the menu:
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 4
+Item ID: R01-01
+Available? (y/n): y
+R01-01 is now available.
 
-    R01-01 Lahmacun 150.00 TL
-    R01-04 Mercimek Çorbası unavailable
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 4
+Item ID: R01-04
+Available? (y/n): n
+R01-04 is now unavailable.
 
-Courier C06 logs in and goes online.
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 1
+Kebapçı Mehmet (open)
 
-Courier C01 logs in and goes online.
+Main
+  R01-01   Lahmacun                   150.00 TL
+  R01-02   Adana Kebap                320.00 TL
+  R01-03   İskender                   360.00 TL
 
-Expected:
-- C06 district: Kadıköy
-- C01 district: Kadıköy
-- Both couriers are online.
-- Neither courier has an active order.
+Soup
+  R01-04   Mercimek Çorbası (unavailable)    90.00 TL
 
-Step 4 - Customer cart and order
---------------------------------
+Drink
+  R01-05   Ayran                       40.00 TL
+  R01-06   Şalgam                      45.00 TL
 
-Register or continue as:
+Dessert
+  R01-07   Künefe                     180.00 TL
 
-    Name: Ada
-    E-mail: ada@example.com
-    District: Kadıköy
-    Street: Moda Cad. 1
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 0
 
-Browse R01.
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
 
-Attempt to add R01-04:
+Your choice: 4
+Courier ID: C06
+PIN: 6655
 
-    Item: R01-04
-    Quantity: 1
+Kaan Acar (offline, Kadıköy)
+1) Go online
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 1
+You are now online.
 
-Expected response:
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 0
 
-    The item is unavailable.
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
 
-The operation must not add R01-04 to the cart.
+Your choice: 4
+Courier ID: C01
+PIN: 3217
 
-Add below-minimum items:
+Ahmet Kaya (offline, Kadıköy)
+1) Go online
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 1
+You are now online.
 
-    R01-06 Ayran, quantity 3
-    Subtotal: 135.00 TL
-    Delivery fee: 29.00 TL
-    Cart total: 164.00 TL
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 0
 
-Attempt to place the order.
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
 
-Expected:
-- Placement is refused.
-- The minimum basket rule is checked before placement.
-- The cart remains unchanged.
-- No order is created.
-- The customer order history remains empty.
+Your choice: 0
 
-Remove R01-06.
+Goodbye.
 
-Add:
+------------------------------------------------------------------------
+Step 4 - Customer, cart and order
+------------------------------------------------------------------------
 
-    R01-01 Lahmacun, quantity 1
-    Subtotal: 150.00 TL
-    Delivery fee: 29.00 TL
-    Total: 179.00 TL
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
 
-Place and confirm the order.
+Your choice: 1
 
-Expected receipt:
+Register a new customer
+Enter 0 to go back.
+Name: Ada
+E-mail: ada@example.com
+District: Kadıköy
+Street: Moda Cad. 1
 
-    Order status: PLACED
-    Restaurant: R01
-    Item: R01-01 Lahmacun
-    Quantity: 1
-    Unit price: 150.00 TL
-    Subtotal: 150.00 TL
-    Delivery fee: 29.00 TL
-    Total: 179.00 TL
-    Address: Moda Cad. 1, Kadıköy
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
 
-The cart must become empty after placement.
+Your choice: 1
 
+Restaurants
+Cuisine: All | District: All
+ID  | Name           | Cuisine  | District | Status | Delivery fee
+R01 | Kebapçı Mehmet | Turkish  | Kadıköy  | Open   | 29.00 TL
+R02 | Pizza Roma     | Italian  | Beşiktaş | Open   | 85.00 TL
+R03 | Burger Station | American | Şişli    | Open   | 155.00 TL
+R04 | Yeşil Tabak    | Vegan    | Kadıköy  | Open   | 29.00 TL
+R05 | Dönerci Usta   | Turkish  | Üsküdar  | Open   | 57.00 TL
+R06 | Tatlı Durağı   | Dessert  | Ataşehir | Open   | 106.00 TL
+
+1. Filter restaurants
+2. Clear filters
+3. View a menu
+0. Back
+
+Your choice: 3
+Enter 0 to cancel.
+Restaurant ID: R01
+
+Menu - Kebapçı Mehmet
+
+Main
+  R01-01   Lahmacun                   150.00 TL
+  R01-02   Adana Kebap                320.00 TL
+  R01-03   İskender                   360.00 TL
+
+Soup
+  R01-04   Mercimek Çorbası (unavailable)    90.00 TL
+
+Drink
+  R01-05   Ayran                       40.00 TL
+  R01-06   Şalgam                      45.00 TL
+
+Dessert
+  R01-07   Künefe                     180.00 TL
+
+1. Add an item to the cart
+0. Back
+
+Your choice: 1
+Enter 0 to cancel.
+Item ID: R01-06
+Quantity: 3
+Added to the cart.
+Restaurant: Kebapçı Mehmet
+  R01-06   3 x Şalgam @ 45.00 TL = 135.00 TL
+Subtotal: 135.00 TL
+Delivery fee: 29.00 TL
+Total: 164.00 TL
+
+1. Add an item to the cart
+0. Back
+
+Your choice: 1
+Enter 0 to cancel.
+Item ID: R01-04
+Quantity: 1
+Error: Mercimek Çorbası is unavailable.
+
+1. Add an item to the cart
+0. Back
+
+Your choice: 0
+
+Restaurants
+Cuisine: All | District: All
+ID  | Name           | Cuisine  | District | Status | Delivery fee
+R01 | Kebapçı Mehmet | Turkish  | Kadıköy  | Open   | 29.00 TL
+R02 | Pizza Roma     | Italian  | Beşiktaş | Open   | 85.00 TL
+R03 | Burger Station | American | Şişli    | Open   | 155.00 TL
+R04 | Yeşil Tabak    | Vegan    | Kadıköy  | Open   | 29.00 TL
+R05 | Dönerci Usta   | Turkish  | Üsküdar  | Open   | 57.00 TL
+R06 | Tatlı Durağı   | Dessert  | Ataşehir | Open   | 106.00 TL
+
+1. Filter restaurants
+2. Clear filters
+3. View a menu
+0. Back
+
+Your choice: 0
+
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
+
+Your choice: 3
+
+Place order
+Restaurant: R01
+  R01-06   3 x Şalgam @ 45.00 TL = 135.00 TL
+Subtotal: 135.00 TL
+Delivery fee: 29.00 TL
+Total: 164.00 TL
+Delivery address: Moda Cad. 1, Kadıköy
+Payment method: Cash on delivery
+
+Confirm the order? (y/n): y
+Error: The minimum basket is 150.00 TL before the delivery fee.
+
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
+
+Your choice: 5
+
+My orders
+You have not placed any orders yet.
+
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
+
+Your choice: 4
+
+Cart
+Restaurant: R01
+  R01-06   3 x Şalgam @ 45.00 TL = 135.00 TL
+Subtotal: 135.00 TL
+Delivery fee: 29.00 TL
+Total: 164.00 TL
+
+1. Change a quantity
+2. Remove an item
+3. Empty the cart
+0. Back
+
+Your choice: 2
+Enter 0 to cancel.
+Item ID: R01-06
+The item was removed from the cart.
+
+Cart
+Your cart is empty.
+
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
+
+Your choice: 1
+
+Restaurants
+Cuisine: All | District: All
+ID  | Name           | Cuisine  | District | Status | Delivery fee
+R01 | Kebapçı Mehmet | Turkish  | Kadıköy  | Open   | 29.00 TL
+R02 | Pizza Roma     | Italian  | Beşiktaş | Open   | 85.00 TL
+R03 | Burger Station | American | Şişli    | Open   | 155.00 TL
+R04 | Yeşil Tabak    | Vegan    | Kadıköy  | Open   | 29.00 TL
+R05 | Dönerci Usta   | Turkish  | Üsküdar  | Open   | 57.00 TL
+R06 | Tatlı Durağı   | Dessert  | Ataşehir | Open   | 106.00 TL
+
+1. Filter restaurants
+2. Clear filters
+3. View a menu
+0. Back
+
+Your choice: 3
+Enter 0 to cancel.
+Restaurant ID: R01
+
+Menu - Kebapçı Mehmet
+
+Main
+  R01-01   Lahmacun                   150.00 TL
+  R01-02   Adana Kebap                320.00 TL
+  R01-03   İskender                   360.00 TL
+
+Soup
+  R01-04   Mercimek Çorbası (unavailable)    90.00 TL
+
+Drink
+  R01-05   Ayran                       40.00 TL
+  R01-06   Şalgam                      45.00 TL
+
+Dessert
+  R01-07   Künefe                     180.00 TL
+
+1. Add an item to the cart
+0. Back
+
+Your choice: 1
+Enter 0 to cancel.
+Item ID: R01-01
+Quantity: 1
+Added to the cart.
+Restaurant: Kebapçı Mehmet
+  R01-01   1 x Lahmacun @ 150.00 TL = 150.00 TL
+Subtotal: 150.00 TL
+Delivery fee: 29.00 TL
+Total: 179.00 TL
+
+1. Add an item to the cart
+0. Back
+
+Your choice: 0
+
+Restaurants
+Cuisine: All | District: All
+ID  | Name           | Cuisine  | District | Status | Delivery fee
+R01 | Kebapçı Mehmet | Turkish  | Kadıköy  | Open   | 29.00 TL
+R02 | Pizza Roma     | Italian  | Beşiktaş | Open   | 85.00 TL
+R03 | Burger Station | American | Şişli    | Open   | 155.00 TL
+R04 | Yeşil Tabak    | Vegan    | Kadıköy  | Open   | 29.00 TL
+R05 | Dönerci Usta   | Turkish  | Üsküdar  | Open   | 57.00 TL
+R06 | Tatlı Durağı   | Dessert  | Ataşehir | Open   | 106.00 TL
+
+1. Filter restaurants
+2. Clear filters
+3. View a menu
+0. Back
+
+Your choice: 0
+
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
+
+Your choice: 3
+
+Place order
+Restaurant: R01
+  R01-01   1 x Lahmacun @ 150.00 TL = 150.00 TL
+Subtotal: 150.00 TL
+Delivery fee: 29.00 TL
+Total: 179.00 TL
+Delivery address: Moda Cad. 1, Kadıköy
+Payment method: Cash on delivery
+
+Confirm the order? (y/n): y
+
+================================
+            RECEIPT
+================================
+Order number: 1
+Status: PLACED
+Restaurant: Kebapçı Mehmet
+  1 x Lahmacun @ 150.00 TL = 150.00 TL
+Subtotal: 150.00 TL
+Delivery fee: 29.00 TL
+Total: 179.00 TL
+Delivery address: Moda Cad. 1, Kadıköy
+Payment method: Cash on delivery
+================================
+
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
+
+Your choice: 4
+
+Cart
+Your cart is empty.
+
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
+
+Your choice: 0
+
+Goodbye.
+
+------------------------------------------------------------------------
 Step 5 - Accept, assign and deliver
------------------------------------
+------------------------------------------------------------------------
 
-Owner R01 accepts the order with:
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
 
-    Preparation time: 20 minutes
+Your choice: 3
+Restaurant ID: R01
+PIN: 1971
 
-Owner R01 marks the order READY.
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 5
+#1  PLACED  179.00 TL
+    1 x Lahmacun
 
-Expected order status:
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 6
+Order number: 1
+Preparation time in minutes: 20
+Order #1 accepted (ready in 20 min). Courier C01 assigned.
 
-    ACCEPTED -> READY
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 8
+Order number: 1
+Order #1 is READY.
 
-Delivery result:
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 0
 
-    Courier assigned: C01
-    C06 not assigned
-    C06 has no active job
-    C01 has the active job
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
 
-C06 attempts to pick up the order.
+Your choice: 4
+Courier ID: C06
+PIN: 6655
 
-Expected response:
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 2
+Order number: 1
+Sorry: Order #1 is assigned to C01.
 
-    The pickup is refused because C06 has no active order.
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 4
+No active order.
 
-C01 shows the active job and picks it up.
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 0
 
-Expected:
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
 
-    Job status: PICKED_UP
-    Ordering order status: PICKED_UP
-    C01 remains the assigned courier
+Your choice: 4
+Courier ID: C01
+PIN: 3217
 
-C01 delivers the order.
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 4
+#1  READY  Kebapçı Mehmet (Kadıköy)  ->  Moda Cad. 1, Kadıköy
 
-Expected:
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 2
+Order number: 1
+Order #1 picked up.
 
-    Job status: DELIVERED
-    Ordering order status: DELIVERED
-    C01 no longer has an active job
-    C01 becomes available
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 3
+Order number: 1
+Order #1 delivered.
 
-Record the following representative service log lines:
+Ahmet Kaya (online)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 4
+No active order.
 
-Catalog:
+Ahmet Kaya (online)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 0
 
-    <paste owner login and R01-01/R01-04 menu-change log lines>
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
 
-Ordering:
+Your choice: 2
 
-    <paste customer, cart, minimum-basket refusal, placement and status log lines>
+Continue with an existing e-mail
+Enter 0 to go back.
+E-mail: ada@example.com
 
-Delivery:
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
 
-    <paste courier login, online, assignment, C06 refusal, pickup and delivery log lines>
+Your choice: 5
 
-Step 6 - Delivery unavailable
-------------------------------
+My orders
 
-Stop the Delivery service process.
+Order #1 - Kebapçı Mehmet - DELIVERED
+Courier: C01
+  1 x Lahmacun @ 150.00 TL = 150.00 TL
+Total: 179.00 TL
 
-Create and place another valid R01 order for Ada.
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
 
-Owner R01 attempts to accept it.
+Your choice: 0
 
-Expected:
-- Ordering returns a clear service-unavailable or dependency-failure response.
-- The client prints a friendly refusal.
-- The order remains in a non-accepted state.
-- No courier is assigned.
-- Catalog data remains unchanged.
-- Ordering data remains unchanged apart from the initially placed order.
-- The cart and order history are not half-saved.
-- Delivery data is not changed by a failed assignment.
+Goodbye.
 
-Record the actual response:
+------------------------------------------------------------------------
+Step 6 - Delivery is stopped (Ctrl+C in its terminal)
+------------------------------------------------------------------------
 
-    <paste the HTTP status, response body and console-friendly message>
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
 
-Restart Delivery:
+Your choice: 2
 
-    python -m uvicorn foodflow_delivery.main:app \
-      --app-dir services/delivery --host 127.0.0.1 --port 8003
+Continue with an existing e-mail
+Enter 0 to go back.
+E-mail: ada@example.com
 
-Verify Delivery restarts cleanly and its existing courier data is restored.
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
 
-Step 7 - Restart all services
-------------------------------
+Your choice: 1
 
-Stop the console and all three services.
+Restaurants
+Cuisine: All | District: All
+ID  | Name           | Cuisine  | District | Status | Delivery fee
+R01 | Kebapçı Mehmet | Turkish  | Kadıköy  | Open   | 29.00 TL
+R02 | Pizza Roma     | Italian  | Beşiktaş | Open   | 85.00 TL
+R03 | Burger Station | American | Şişli    | Open   | 155.00 TL
+R04 | Yeşil Tabak    | Vegan    | Kadıköy  | Open   | 29.00 TL
+R05 | Dönerci Usta   | Turkish  | Üsküdar  | Open   | 57.00 TL
+R06 | Tatlı Durağı   | Dessert  | Ataşehir | Open   | 106.00 TL
 
-Restart Catalog:
+1. Filter restaurants
+2. Clear filters
+3. View a menu
+0. Back
 
-    export FOODFLOW_TIME=2026-11-20T21:30
-    python -m uvicorn foodflow_catalog.main:app \
-      --app-dir services/catalog --host 127.0.0.1 --port 8001
+Your choice: 3
+Enter 0 to cancel.
+Restaurant ID: R01
 
-Restart Ordering:
+Menu - Kebapçı Mehmet
 
-    export FOODFLOW_TIME=2026-11-20T21:30
-    python -m uvicorn foodflow_ordering.main:app \
-      --app-dir services/ordering --host 127.0.0.1 --port 8002
+Main
+  R01-01   Lahmacun                   150.00 TL
+  R01-02   Adana Kebap                320.00 TL
+  R01-03   İskender                   360.00 TL
 
-Restart Delivery:
+Soup
+  R01-04   Mercimek Çorbası (unavailable)    90.00 TL
 
-    export FOODFLOW_TIME=2026-11-20T21:30
-    python -m uvicorn foodflow_delivery.main:app \
-      --app-dir services/delivery --host 127.0.0.1 --port 8003
+Drink
+  R01-05   Ayran                       40.00 TL
+  R01-06   Şalgam                      45.00 TL
 
-Restart the console:
+Dessert
+  R01-07   Künefe                     180.00 TL
 
-    python -m foodflow_client.main
+1. Add an item to the cart
+0. Back
 
-Expected persistence checks:
-- Ada can continue with ada@example.com.
-- The first order is still DELIVERED.
-- R01-01 remains 150.00 TL.
-- R01-04 remains unavailable.
-- C01 and C06 retain their persisted online/courier state.
-- The failed second order is not present as accepted or half-saved.
-- No service reads another service's database or JSON data.
+Your choice: 1
+Enter 0 to cancel.
+Item ID: R01-01
+Quantity: 1
+Added to the cart.
+Restaurant: Kebapçı Mehmet
+  R01-01   1 x Lahmacun @ 150.00 TL = 150.00 TL
+Subtotal: 150.00 TL
+Delivery fee: 29.00 TL
+Total: 179.00 TL
 
-Record representative restart log lines:
+1. Add an item to the cart
+0. Back
 
-Catalog:
+Your choice: 0
 
-    <paste catalog startup and persistence log lines>
+Restaurants
+Cuisine: All | District: All
+ID  | Name           | Cuisine  | District | Status | Delivery fee
+R01 | Kebapçı Mehmet | Turkish  | Kadıköy  | Open   | 29.00 TL
+R02 | Pizza Roma     | Italian  | Beşiktaş | Open   | 85.00 TL
+R03 | Burger Station | American | Şişli    | Open   | 155.00 TL
+R04 | Yeşil Tabak    | Vegan    | Kadıköy  | Open   | 29.00 TL
+R05 | Dönerci Usta   | Turkish  | Üsküdar  | Open   | 57.00 TL
+R06 | Tatlı Durağı   | Dessert  | Ataşehir | Open   | 106.00 TL
 
-Ordering:
+1. Filter restaurants
+2. Clear filters
+3. View a menu
+0. Back
 
-    <paste ordering startup and persisted-order log lines>
+Your choice: 0
 
-Delivery:
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
 
-    <paste delivery startup and persisted-courier log lines>
+Your choice: 3
 
-Final checklist
----------------
+Place order
+Restaurant: R01
+  R01-01   1 x Lahmacun @ 150.00 TL = 150.00 TL
+Subtotal: 150.00 TL
+Delivery fee: 29.00 TL
+Total: 179.00 TL
+Delivery address: Moda Cad. 1, Kadıköy
+Payment method: Cash on delivery
 
-[ ] Catalog pytest suite passes.
-[ ] Ordering pytest suite passes.
-[ ] Delivery pytest suite passes.
-[ ] In-process demo test passes.
-[ ] R01 owner login succeeds.
-[ ] R01-01 changes to 150.00 TL.
-[ ] R01-04 becomes unavailable.
-[ ] C01 and C06 go online.
-[ ] C01 receives the order.
-[ ] C06 cannot pick up C01's order.
-[ ] Kadıköy delivery fee is 29.00 TL.
-[ ] The below-minimum order is refused.
-[ ] R01-04 cannot be added.
-[ ] Stopping Delivery produces a friendly refusal.
-[ ] Stopping Delivery creates no half-saved order.
-[ ] Restarting Delivery and all services preserves data.
-[ ] All three services log requests and refusals.
+Confirm the order? (y/n): y
 
-Actual test results
--------------------
+================================
+            RECEIPT
+================================
+Order number: 2
+Status: PLACED
+Restaurant: Kebapçı Mehmet
+  1 x Lahmacun @ 150.00 TL = 150.00 TL
+Subtotal: 150.00 TL
+Delivery fee: 29.00 TL
+Total: 179.00 TL
+Delivery address: Moda Cad. 1, Kadıköy
+Payment method: Cash on delivery
+================================
 
-Catalog:   <record pass/fail and pytest summary>
-Ordering:  <record pass/fail and pytest summary>
-Delivery:  <record pass/fail and pytest summary>
-Demo test: <record pass/fail and pytest summary>
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
 
-Final verdict
--------------
-Result: PENDING
-Notes:
-- <record failures here>
-- <file bugs here>
-- <name of reviewer 1>
-- <name of reviewer 2>
+Your choice: 2
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 3
+Restaurant ID: R01
+PIN: 1971
+
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 6
+Order number: 2
+Preparation time in minutes: 15
+Sorry: Delivery is unavailable. Refresh the order and retry if it is still PLACED.
+
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 5
+#2  PLACED  179.00 TL
+    1 x Lahmacun
+
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 0
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 0
+
+Goodbye.
+
+------------------------------------------------------------------------
+Step 6 - Delivery is started again
+------------------------------------------------------------------------
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 4
+Courier ID: C01
+PIN: 3217
+
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 4
+No active order.
+
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 0
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 4
+Courier ID: C06
+PIN: 6655
+
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 4
+No active order.
+
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 0
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 0
+
+Goodbye.
+
+------------------------------------------------------------------------
+Step 7 - All three services are stopped and started again
+------------------------------------------------------------------------
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 2
+
+Continue with an existing e-mail
+Enter 0 to go back.
+E-mail: ada@example.com
+
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
+
+Your choice: 5
+
+My orders
+
+Order #1 - Kebapçı Mehmet - DELIVERED
+Courier: C01
+  1 x Lahmacun @ 150.00 TL = 150.00 TL
+Total: 179.00 TL
+
+Order #2 - Kebapçı Mehmet - PLACED
+Courier: Unassigned
+  1 x Lahmacun @ 150.00 TL = 150.00 TL
+Total: 179.00 TL
+
+================================
+            FOODFLOW
+Customer: Ada
+E-mail: ada@example.com
+================================
+1. Browse restaurants
+2. Change customer
+3. Place order
+4. View cart
+5. My orders
+6. Cancel order
+0. Exit
+
+Your choice: 2
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 3
+Restaurant ID: R01
+PIN: 1971
+
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 1
+Kebapçı Mehmet (open)
+
+Main
+  R01-01   Lahmacun                   150.00 TL
+  R01-02   Adana Kebap                320.00 TL
+  R01-03   İskender                   360.00 TL
+
+Soup
+  R01-04   Mercimek Çorbası (unavailable)    90.00 TL
+
+Drink
+  R01-05   Ayran                       40.00 TL
+  R01-06   Şalgam                      45.00 TL
+
+Dessert
+  R01-07   Künefe                     180.00 TL
+
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 5
+#2  PLACED  179.00 TL
+    1 x Lahmacun
+
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 6
+Order number: 2
+Preparation time in minutes: 15
+Order #2 accepted (ready in 15 min). Courier C01 assigned.
+
+Kebapçı Mehmet
+1) Show menu          5) List open orders
+2) Add menu item      6) Accept order
+3) Change price       7) Reject order
+4) Set availability   8) Mark order ready
+0) Log out
+owner R01 > 0
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 4
+Courier ID: C01
+PIN: 3217
+
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 4
+#2  ACCEPTED  Kebapçı Mehmet (Kadıköy)  ->  Moda Cad. 1, Kadıköy
+
+Ahmet Kaya (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C01 > 0
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 4
+Courier ID: C06
+PIN: 6655
+
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 4
+No active order.
+
+Kaan Acar (online, Kadıköy)
+1) Go offline
+2) Pick up order
+3) Deliver order
+4) Show active order
+0) Log out
+courier C06 > 0
+
+================================
+            FOODFLOW
+================================
+1. Register a new customer
+2. Continue with an existing e-mail
+3. Restaurant owner
+4. Courier
+0. Exit
+
+Your choice: 0
+
+Goodbye.
+
+------------------------------------------------------------------------
+Log lines of the three services
+------------------------------------------------------------------------
+
+The logs use the computer's clock. GET /openapi.json is the check that a
+service has started. Lines are complete and in order from the first start to the
+end of step 7.
+
+logs/catalog.log
+
+    2026-12-29 11:17:12,118 INFO GET /openapi.json 200
+    2026-12-29 11:17:12,508 INFO POST /owners/login 200
+    2026-12-29 11:17:12,782 INFO PATCH /restaurants/R01/menu/R01-01 200
+    2026-12-29 11:17:13,052 INFO PATCH /restaurants/R01/menu/R01-01 200
+    2026-12-29 11:17:13,326 INFO PATCH /restaurants/R01/menu/R01-04 200
+    2026-12-29 11:17:13,435 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:15,200 INFO GET /restaurants 200
+    2026-12-29 11:17:15,394 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:15,673 INFO GET /restaurants/R01/open 200
+    2026-12-29 11:17:15,674 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:15,962 INFO GET /restaurants/R01/open 200
+    2026-12-29 11:17:15,964 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:16,241 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:16,355 INFO GET /restaurants/R01/open 200
+    2026-12-29 11:17:16,357 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:16,578 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:16,906 INFO GET /restaurants 200
+    2026-12-29 11:17:17,101 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:17,389 INFO GET /restaurants/R01/open 200
+    2026-12-29 11:17:17,390 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:17,667 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:17,777 INFO GET /restaurants/R01/open 200
+    2026-12-29 11:17:17,778 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:18,348 INFO POST /owners/login 200
+    2026-12-29 11:17:21,637 INFO GET /restaurants 200
+    2026-12-29 11:17:21,836 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:22,117 INFO GET /restaurants/R01/open 200
+    2026-12-29 11:17:22,118 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:22,400 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:22,512 INFO GET /restaurants/R01/open 200
+    2026-12-29 11:17:22,513 INFO GET /restaurants/R01/menu 200
+    2026-12-29 11:17:22,873 INFO POST /owners/login 200
+    2026-12-29 11:17:25,504 INFO GET /openapi.json 200
+    2026-12-29 11:17:26,344 INFO POST /owners/login 200
+    2026-12-29 11:17:26,454 INFO GET /restaurants/R01/menu 200
+
+logs/ordering.log
+
+    2026-12-29 11:17:12,143 INFO GET /openapi.json 200
+    2026-12-29 11:17:15,091 INFO POST /customers 201
+    2026-12-29 11:17:15,203 INFO GET /customers/1/restaurants 200
+    2026-12-29 11:17:15,396 INFO GET /customers/1/restaurants/R01/menu 200
+    2026-12-29 11:17:15,677 INFO POST /customers/1/cart/items 200
+    2026-12-29 11:17:15,965 WARNING POST /customers/1/cart/items 409 Mercimek Çorbası is unavailable.
+    2026-12-29 11:17:16,243 INFO GET /customers/1/cart 200
+    2026-12-29 11:17:16,359 WARNING POST /customers/1/orders 409 The minimum basket is 150.00 TL before the delivery fee.
+    2026-12-29 11:17:16,468 INFO GET /customers/1/orders 200
+    2026-12-29 11:17:16,581 INFO GET /customers/1/cart 200
+    2026-12-29 11:17:16,779 INFO DELETE /customers/1/cart/items/R01-06 204
+    2026-12-29 11:17:16,796 INFO GET /customers/1/cart 200
+    2026-12-29 11:17:16,909 INFO GET /customers/1/restaurants 200
+    2026-12-29 11:17:17,103 INFO GET /customers/1/restaurants/R01/menu 200
+    2026-12-29 11:17:17,393 INFO POST /customers/1/cart/items 200
+    2026-12-29 11:17:17,668 INFO GET /customers/1/cart 200
+    2026-12-29 11:17:17,780 INFO POST /customers/1/orders 201
+    2026-12-29 11:17:17,888 INFO GET /customers/1/cart 200
+    2026-12-29 11:17:18,458 INFO GET /restaurants/R01/orders 200
+    2026-12-29 11:17:18,748 INFO POST /orders/1/accept 200
+    2026-12-29 11:17:18,944 INFO POST /orders/1/ready 200
+    2026-12-29 11:17:20,084 INFO GET /orders/1/job 200
+    2026-12-29 11:17:20,276 INFO POST /orders/1/picked-up 200
+    2026-12-29 11:17:20,474 INFO POST /orders/1/delivered 200
+    2026-12-29 11:17:20,879 INFO POST /customers/login 200
+    2026-12-29 11:17:20,997 INFO GET /customers/1/orders 200
+    2026-12-29 11:17:21,532 INFO POST /customers/login 200
+    2026-12-29 11:17:21,639 INFO GET /customers/1/restaurants 200
+    2026-12-29 11:17:21,838 INFO GET /customers/1/restaurants/R01/menu 200
+    2026-12-29 11:17:22,121 INFO POST /customers/1/cart/items 200
+    2026-12-29 11:17:22,402 INFO GET /customers/1/cart 200
+    2026-12-29 11:17:22,518 INFO POST /customers/1/orders 201
+    2026-12-29 11:17:23,151 WARNING POST /orders/2/accept 503 Delivery is unavailable. Refresh the order and retry if it is still PLACED.
+    2026-12-29 11:17:23,259 INFO GET /restaurants/R01/orders 200
+    2026-12-29 11:17:25,633 INFO GET /openapi.json 200
+    2026-12-29 11:17:25,897 INFO POST /customers/login 200
+    2026-12-29 11:17:25,992 INFO GET /customers/1/orders 200
+    2026-12-29 11:17:26,566 INFO GET /restaurants/R01/orders 200
+    2026-12-29 11:17:26,848 INFO POST /orders/2/accept 200
+    2026-12-29 11:17:27,316 INFO GET /orders/2/job 200
+
+logs/delivery.log
+
+    2026-12-29 11:17:12,158 INFO GET /openapi.json 200
+    2026-12-29 11:17:13,796 INFO POST /couriers/login 200
+    2026-12-29 11:17:13,905 INFO POST /couriers/C06/online 200
+    2026-12-29 11:17:14,265 INFO POST /couriers/login 200
+    2026-12-29 11:17:14,376 INFO POST /couriers/C01/online 200
+    2026-12-29 11:17:18,746 INFO POST /assignments 200
+    2026-12-29 11:17:19,302 INFO POST /couriers/login 200
+    2026-12-29 11:17:19,497 WARNING POST /couriers/C06/pickup/1 409 Order #1 is assigned to C01.
+    2026-12-29 11:17:19,606 INFO GET /couriers/C06/job 200
+    2026-12-29 11:17:19,965 INFO POST /couriers/login 200
+    2026-12-29 11:17:20,085 INFO GET /couriers/C01/job 200
+    2026-12-29 11:17:20,279 INFO POST /couriers/C01/pickup/1 200
+    2026-12-29 11:17:20,477 INFO POST /couriers/C01/deliver/1 200
+    2026-12-29 11:17:20,492 INFO GET /couriers/C01/job 200
+    2026-12-29 11:17:20,597 INFO GET /couriers/C01/job 200
+    2026-12-29 11:17:20,995 INFO GET /assignments/1 200
+    2026-12-29 11:17:23,654 INFO GET /openapi.json 200
+    2026-12-29 11:17:24,009 INFO POST /couriers/login 200
+    2026-12-29 11:17:24,116 INFO GET /couriers/C01/job 200
+    2026-12-29 11:17:24,479 INFO POST /couriers/login 200
+    2026-12-29 11:17:24,588 INFO GET /couriers/C06/job 200
+    2026-12-29 11:17:25,645 INFO GET /openapi.json 200
+    2026-12-29 11:17:25,991 INFO GET /assignments/1 200
+    2026-12-29 11:17:26,846 INFO POST /assignments 200
+    2026-12-29 11:17:27,208 INFO POST /couriers/login 200
+    2026-12-29 11:17:27,318 INFO GET /couriers/C01/job 200
+    2026-12-29 11:17:27,675 INFO POST /couriers/login 200
+    2026-12-29 11:17:27,786 INFO GET /couriers/C06/job 200
