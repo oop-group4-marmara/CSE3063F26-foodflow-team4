@@ -10,8 +10,6 @@ COPY services/catalog ./services/catalog
 COPY services/ordering ./services/ordering
 COPY services/delivery ./services/delivery
 COPY client ./client
-COPY data ./data
-COPY docs/schema.sql ./docs/schema.sql
 
 RUN pip install --no-cache-dir -e .
 

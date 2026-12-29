@@ -1,16 +1,14 @@
 """Synchronous calls to the three FoodFlow services."""
 
+import os
 from typing import Any
 from urllib.parse import quote
 
 import httpx
 
-import os
-
 CATALOG = os.getenv("CATALOG_URL", "http://127.0.0.1:8001")
 ORDERING = os.getenv("ORDERING_URL", "http://127.0.0.1:8002")
 DELIVERY = os.getenv("DELIVERY_URL", "http://127.0.0.1:8003")
-
 
 
 class ServiceError(Exception):

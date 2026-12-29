@@ -6,7 +6,7 @@ services:
     environment:
       FOODFLOW_TIME: "${FOODFLOW_TIME:-2026-11-20T21:30}"
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     volumes:
       - catalog-data:/app/data/state
       - catalog-logs:/app/logs
@@ -30,7 +30,7 @@ services:
       CATALOG_URL: "http://catalog:8001"
       DELIVERY_URL: "http://delivery:8003"
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
     volumes:
       - ordering-data:/app/data/state
       - ordering-logs:/app/logs
@@ -58,13 +58,10 @@ services:
       FOODFLOW_TIME: "${FOODFLOW_TIME:-2026-11-20T21:30}"
       ORDERING_URL: "http://ordering:8002"
     ports:
-      - "8003:8003"
+      - "127.0.0.1:8003:8003"
     volumes:
       - delivery-data:/app/data/state
       - delivery-logs:/app/logs
-    depends_on:
-      ordering:
-        condition: service_healthy
     healthcheck:
       test:
         - CMD
@@ -77,6 +74,7 @@ services:
       start_period: 5s
 
   client:
+    profiles: ["client"]
     build:
       context: .
       dockerfile: services/ordering/Dockerfile

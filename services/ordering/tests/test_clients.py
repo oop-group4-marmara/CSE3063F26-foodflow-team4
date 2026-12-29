@@ -124,6 +124,39 @@ def test_delivery_returns_the_courier_or_none_for_a_waiting_order(courier_id: st
     assert (lookup.method, lookup.url.path) == ("GET", "/assignments/1001")
 
 
+def test_assign_is_repeated_once_when_the_first_reply_is_lost() -> None:
+    requests: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if len(requests) == 1:
+            raise httpx.ReadTimeout("lost", request=request)
+        return httpx.Response(200, json={"orderId": 1001, "courierId": "C01"})
+
+    client = httpx.Client(base_url="http://service", transport=httpx.MockTransport(answer))
+
+    assert HttpDeliveryClient(client).assign(1001, "Kadıköy") == "C01"
+    first, second = requests
+    assert (second.method, second.url, second.content) == (first.method, first.url, first.content)
+
+
+def test_assign_gives_up_after_the_second_failure() -> None:
+    service = FakeService(503)
+
+    with pytest.raises(GatewayUnavailable):
+        HttpDeliveryClient(service.client()).assign(1001, "Kadıköy")
+    assert len(service.requests) == 2
+
+
+@pytest.mark.parametrize(("status", "error"), [(400, ValueError), (404, NotFound)])
+def test_a_refused_assignment_is_not_repeated(status: int, error: type[Exception]) -> None:
+    service = FakeService(status, json={"detail": "Refused."})
+
+    with pytest.raises(error):
+        HttpDeliveryClient(service.client()).assign(1001, "Kadıköy")
+    assert len(service.requests) == 1
+
+
 def test_delivery_unknown_order_is_not_found() -> None:
     service = FakeService(404, json={"detail": "Order #1002 is unknown."})
 

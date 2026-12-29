@@ -1,10 +1,13 @@
 .git
 .github
 .pytest_cache
+.venv
 venv
-__pycache__
-*.py[cod]
-*.db
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+**/*.db
+**/*.db-*
 target
 logs
 data/state
