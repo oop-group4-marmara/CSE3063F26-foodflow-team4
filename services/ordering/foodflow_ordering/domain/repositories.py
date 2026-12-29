@@ -1,4 +1,4 @@
-from typing import Protocol
+from typing import Protocol, Self
 
 from .customer import Customer
 from .district import District
@@ -28,3 +28,17 @@ class OrderRepository(Protocol):
 
 class DistrictRepository(Protocol):
     def get(self, name: str) -> District: ...
+
+
+class UnitOfWork(Protocol):
+    customers: CustomerRepository
+    orders: OrderRepository
+    districts: DistrictRepository
+
+    def __enter__(self) -> Self: ...
+
+    def __exit__(self, *exc_info: object) -> None: ...
+
+    def commit(self) -> None: ...
+
+    def rollback(self) -> None: ...
