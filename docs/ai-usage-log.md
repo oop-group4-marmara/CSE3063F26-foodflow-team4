@@ -37,3 +37,20 @@ Undisclosed use is treated as an academic-integrity violation (see the syllabus)
 | 26.12.2026 | İbrahim | Codex | Address the Delivery gateway review on PR #220. | Translated delivery errors to Ordering exceptions and tested unknown and waiting orders separately. Ran the demo with Catalog from #223 and temporary substitutes for #180 and #182. |
 | 28.12.2026 | Travacı | Copilot | Wrote sql queries in dal layer definitions. | Reviewed and edited, Then implemented. |
 | 29.12.2026 | Travacı | Copilot | Got help writing sample run. | Reviewed and accepted. |
+| 20.12.2026 | Çağatay Kağan | Claude | Draft the Catalog endpoint table and Python DCD for #168. | Reviewed in PR #208 and merged. |
+| 21.12.2026 | Travacı | Gemini | Got help writing the Place Order sequence diagram for #171. | Reviewed in PR #213 and merged. |
+| 22.12.2026 | Çağatay Kağan | Claude | Align the Iteration 3 design documents with each other before the service code for #175. | Reviewed in PR #216 and merged. |
+| 26.12.2026 | Cihangir | Codex | Create the Python project skeleton with the clock and logging of each service for #176. | Reviewed in PR #218 and merged. |
+| 27.12.2026 | İbrahim | Codex | Port the Order domain, the status rules and the delivery fee to Python for #181. | Reviewed in PR #219 and merged. |
+| 27.12.2026 | Çağatay Kağan | Claude | Write the gateway Protocols and test fakes for #178. | Reviewed in PR #221 and merged. |
+| 27.12.2026 | Çağatay Kağan | Claude | Port the Catalog domain (#179) and write its DAL (#183) and API (#188) with their tests. | Reviewed in PR #223, #224 and #225 and merged. |
+| 27.12.2026 | Çağatay Kağan | Claude | Run pytest in GitHub Actions for #177 and port the Ordering customer, cart and shopping rules for #180. | Reviewed in PR #227 and #228 and merged. |
+| 28.12.2026 | Ahmad | Claude | Update the domain model, package diagram and Order state machine for #196, and the vision, glossary and FURPS+ for #197. | Reviewed in PR #229 and #230 and merged. |
+| 28.12.2026 | Ali Eren | Claude | Implement the courier assignment rules (#182), the Delivery DAL (#185) and the Delivery API (#189). | Reviewed in PR #231, #238 and #240 and merged. |
+| 28.12.2026 | Çağatay Kağan | Claude | Redraw the remaining sequence diagrams for #217, remove the outdated RADold.pdf for #211 and write the HTTP clients between the services for #187. | Reviewed in PR #233, #234 and #235 and merged. |
+| 28.12.2026 | Cihangir | Codex | Write the console client for #191. | Reviewed in PR #237 and merged. |
+| 29.12.2026 | Çağatay Kağan | Claude | Write the Ordering API with its tests for #190. | Reviewed in PR #241 and merged. |
+| 29.12.2026 | Travacı | Copilot | Got help writing the Docker Compose set-up and the retry around the Delivery call for #193. | Reviewed in PR #243 and merged. |
+| 29.12.2026 | Ahmad | Claude | Write the run scripts and update the README for #192. | Reviewed in PR #244 and merged. |
+| 29.12.2026 | Cihangir | Codex | Align the API tables and design diagrams with the final code for #199. | Reviewed in PR #245 and merged. |
+| 29.12.2026 | Ali Eren | Claude | Update the use cases and the use-case diagram for #195. | Reviewed in PR #246 and merged. |
