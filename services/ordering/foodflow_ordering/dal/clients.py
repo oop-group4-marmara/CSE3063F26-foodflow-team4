@@ -1,4 +1,5 @@
 import os
+import time
 from datetime import datetime
 from decimal import Decimal
 from json import JSONDecodeError
@@ -13,6 +14,7 @@ from ..domain.gateways import CatalogGateway, DeliveryGateway
 from ..domain.money import Money
 
 TIMEOUT = httpx.Timeout(2.0)
+RETRY_DELAY = 0.25
 
 
 class HttpCatalogClient(CatalogGateway):
@@ -56,7 +58,12 @@ class HttpDeliveryClient(DeliveryGateway):
 
     def assign(self, order_id: int, restaurant_district: str) -> str | None:
         body = {"orderId": order_id, "restaurantDistrict": restaurant_district}
-        return self._courier("POST", "/assignments", body)
+        try:
+            return self._courier("POST", "/assignments", body)
+        except GatewayUnavailable:
+            # Delivery returns the stored result if only its first reply was lost.
+            time.sleep(RETRY_DELAY)
+            return self._courier("POST", "/assignments", body)
 
     def courier_for(self, order_id: int) -> str | None:
         return self._courier("GET", f"/assignments/{order_id}")

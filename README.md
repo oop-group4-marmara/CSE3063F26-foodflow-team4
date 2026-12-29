@@ -1,77 +1,85 @@
 # FoodFlow - CSE3063F26 Team 4
 
-FoodFlow is a console-based food ordering application built as the CSE3063 (Object-Oriented Software Design) term project at Marmara University. It brings Customers, Restaurants and Couriers together on one platform and keeps every order traceable from placement to delivery.
+FoodFlow is a microservice-based food ordering system built as the CSE3063 (Object-Oriented Software Design) term project at Marmara University. It brings Customers, Restaurant Owners and Couriers together on one platform and keeps every order traceable from placement to delivery.
 
 ## Prerequisites
 
-| Tool  | Version |
-|-------|---------|
-| Java  | JDK 21  |
-| Maven | 3.9.x   |
+| Tool | Version |
+|---|---|
+| Python | 3.12+ |
+| Docker with Docker Compose | Optional |
 
-## Build, run and test
+## Setup, run and test
 
 Run all commands from the repository root.
 
-| Task                                 | Command                                                       |
-|--------------------------------------|---------------------------------------------------------------|
-| Compile                              | `mvn compile`                                                 |
-| Run the console application          | `mvn -q compile exec:java`                                    |
-| Run with a start time                | `mvn -q compile exec:java -Dexec.args="--time=2026-11-20T21:30"` |
-| Run the unit tests (JUnit)           | `mvn test`                                                    |
-| Build the JAR (runs tests)           | `mvn package`                                                 |
-| Clean build outputs                  | `mvn clean`                                                   |
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+pytest -q
+```
 
-`mvn package` writes `target/foodflow-1.0-SNAPSHOT.jar`. The same `mvn -B package` command runs on every push and pull request to `main` through GitHub Actions.
+Start each service in its own terminal, with the virtual environment active:
 
-Maven downloads the SQLite JDBC driver (`org.xerial:sqlite-jdbc`) with the other dependencies, so SQLite does not need to be installed. `mvn test` creates its databases in temporary folders and does not touch `data/state/`.
+```bash
+export FOODFLOW_TIME=2026-11-20T21:30
+python -m uvicorn foodflow_catalog.main:app --port 8001
+```
 
-`--time=YYYY-MM-DDTHH:MM` starts the application clock at that moment, after which it runs normally. Without it the system clock is used. Opening hours and order times follow this clock.
+```bash
+export FOODFLOW_TIME=2026-11-20T21:30
+python -m uvicorn foodflow_ordering.main:app --port 8002
+```
+
+```bash
+export FOODFLOW_TIME=2026-11-20T21:30
+python -m uvicorn foodflow_delivery.main:app --port 8003
+```
+
+Then start the console in a fourth terminal:
+
+```bash
+python -m foodflow_client.main
+```
+
+`FOODFLOW_TIME=YYYY-MM-DDTHH:MM` starts the clock of a service at that moment, after which it runs normally. Without it the system clock is used.
+
+### With Docker Compose
+
+```bash
+docker compose up --build -d --wait
+docker compose run --rm --build client
+```
+
+The first command starts the three services and the second one opens the console. The services start at `2026-11-20T21:30` unless `FOODFLOW_TIME` is set. Each service keeps its database and its log in its own volumes. `docker compose down` stops the services and keeps the data, `docker compose down -v` also deletes it.
 
 ## Current console flow
 
-The welcome menu chooses the role:
+- **Customer:** register or continue by e-mail, browse restaurants, manage the cart, place orders and view order history.
+- **Restaurant owner:** log in with the restaurant ID and PIN, change prices and availability, add menu items, accept or reject orders and mark orders ready.
+- **Courier:** log in with the courier ID and PIN, go online or offline, pick up and deliver assigned orders.
 
-- **Customer:** register or continue by e-mail, browse and filter restaurants, add items to the cart, place the order (cash on delivery), and list or cancel orders under "My orders".
-- **Restaurant owner:** log in with the restaurant ID and PIN, change prices and availability, add menu items, accept or reject orders and mark them ready.
-- **Courier:** log in with the courier ID and PIN, go online or offline, pick up and deliver the assigned order.
-
-See [docs/sample-run.txt](docs/sample-run.txt) for a full demo session, including a restart.
+See [docs/sample-run.txt](docs/sample-run.txt) for a demo session.
 
 ## Data and saved state
 
-Reference data is read from `data/restaurants.json`, `data/districts.json` and `data/couriers.json`. Customers, orders, menu changes and courier states are saved to the SQLite database `data/state/foodflow.db`, created from `docs/schema.sql` on the first run. They are restored when the application starts again. If the database is damaged or a reference file is missing, FoodFlow prints an error and does not start.
-
-To start again from the reference data, delete `data/state/`. Every operation and refusal is written to `logs/foodflow.log`. Both folders are ignored by git.
+Databases live under `data/state/` (`catalog.db`, `ordering.db`, `delivery.db`) and logs under `logs/`. Reset local state with `rm -rf data/state logs`.
 
 ## Project structure
 
-```
+```text
 .
+├── client/
+├── services/
+│   ├── catalog/
+│   ├── ordering/
+│   └── delivery/
 ├── data/
-│   ├── restaurants.json          # Restaurant, menu, opening hours and owner PIN data
-│   ├── districts.json            # Districts and distances
-│   ├── couriers.json             # Couriers and PINs
-│   └── state/foodflow.db         # Saved state (created on the first run, not in git)
-├── docs/                         # Vision, use cases, glossary, iteration plans, UML diagrams, schema.sql
-├── logs/foodflow.log             # Operation and refusal log (not in git)
-├── src/main/java/edu/marmara/cse3063/foodflow/
-│   ├── App.java                  # Application entry point and object wiring
-│   ├── domain/                   # Models, business rules and repository interfaces
-│   ├── dal/                       # SQLite repositories, district lookup and JSON loading
-│   └── ui/                       # Console UI
-└── pom.xml
+├── docs/
+├── tests/
+└── docker-compose.yml
 ```
-
-## Layers and packages
-
-FoodFlow has three layers under `edu.marmara.cse3063.foodflow`. The root-package `App` wires the repositories at startup and starts the console.
-
-| Layer | Responsibility |
-| --- | --- |
-| [UI](src/main/java/edu/marmara/cse3063/foodflow/ui/LAYER-DEFINITION.md) | Reads console input, keeps track of the active customer and renders domain models directly. |
-| [Domain](src/main/java/edu/marmara/cse3063/foodflow/domain/LAYER-DEFINITION.md) | Owns registration, restaurant filtering, cart rules and order placement. Defines the repository interfaces in `domain.repositories`. |
-| [Data access](src/main/java/edu/marmara/cse3063/foodflow/dal/LAYER-DEFINITION.md) | Implements domain repository interfaces and loads JSON reference data and SQLite state. |
 
 ## Documentation
 
@@ -80,6 +88,7 @@ FoodFlow has three layers under `edu.marmara.cse3063.foodflow`. The root-package
 - [Supplementary specification](docs/supplementary-spec.md)
 - [Glossary](docs/glossary.md)
 - [Iteration plan](docs/iteration-plan.md)
+- [Service decomposition](docs/service-decomposition.md)
 - [Sample console session](docs/sample-run.txt)
 - [AI usage log](docs/ai-usage-log.md)
 - [UML diagrams](docs/diagrams/)
