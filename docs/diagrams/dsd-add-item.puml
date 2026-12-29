@@ -9,24 +9,27 @@ skinparam NoteFontSize 11
 actor "customer\n(console client)" as customer
 
 box "Ordering service (8002)" #FFF4E6
-  participant "routes : ShoppingRoutes" as routes <<router>>
+  participant "shopping_routes" as routes <<router>>
   participant "shopping : Shopping" as shopping <<Controller>>
   participant "customers : CustomerRepository" as customers
   participant "clock : Clock" as clock
   participant "catalog : CatalogGateway" as gw <<HttpCatalogClient>>
+  participant "menu : Menu" as menu
   participant "cart : Cart" as cart
-  participant "line : CartLine" as line
+  participant "added : CartLine" as added
+  participant "existing : CartLine" as line
   participant "districts : DistrictRepository" as districts
   participant "district : District" as district
 end box
 
 box "Catalog service (8001)" #EEF8EE
-  participant "catalogRoutes : RestaurantRoutes" as croutes <<router>>
+  participant "restaurant_routes" as croutes <<router>>
 end box
 
 note over customer, shopping
   The main line is the success path. Each break frame is a refusal that ends the request.
   Precondition: the customer is registered (UC1).
+  Controllers.edit_shopping(id) locks this customer for the request. The SQLite write lock starts at the first write.
   Dashed arrows are return values. Calls that return None have no return arrow.
 end note
 
@@ -34,6 +37,7 @@ end note
 
 customer -> routes : POST /customers/{id}/cart/items\n{restaurantId, itemId, quantity}
 routes -> shopping : add_item(id : int, restaurant_id : str,\nitem_id : str, quantity : int) : tuple[Cart, Money]
+shopping -> shopping : _for_edit(id : int) : Customer
 shopping -> customers : get(id : int) : Customer
 break customer is unknown
   customers --> shopping : raises NotFound
@@ -50,7 +54,7 @@ clock --> shopping : at
 
 == 2 - Ask Catalog for the opening status and the live menu (BR-10, BR-17) ==
 
-shopping -> shopping : open_menu(restaurant_id : str, at : datetime) : Menu
+shopping -> shopping : _open_menu(restaurant_id : str, at : datetime) : Menu
 shopping -> gw : is_open(restaurant_id : str, at : datetime) : bool
 gw -> croutes : GET /restaurants/{id}/open?at={at}
 break Catalog does not answer (timeout or connection failure, on either call)
@@ -87,28 +91,29 @@ break the cart holds items from another restaurant (BR-2)
   shopping --> routes : raises Conflict
   routes --> customer : 409 {"detail": "Empty the cart before adding items\nfrom another restaurant."}
 end
-cart -> cart : item = menu.require_item(item_id : str) : Item
+cart -> menu : require_item(item_id : str) : Item
+menu --> cart : Item or raises NotFound
 break the item is not on the menu (404) or is unavailable (409, BR-17)
   cart --> shopping : raises NotFound or Conflict
   shopping --> routes : raises NotFound or Conflict
   routes --> customer : 404 {"detail": "Item not found."}\nor 409 {"detail": "Ayran is unavailable."}
 end
-cart -> line ** : CartLine(item : Item, quantity : int)
+cart -> added ** : CartLine(item : Item, quantity : int)
 break the quantity is outside 1 to 20 (BR-1)
-  line --> cart : raises ValueError
+  added --> cart : raises ValueError
   cart --> shopping : raises ValueError
   shopping --> routes : raises ValueError
   routes --> customer : 400 {"detail": "The quantity of an item must be from 1 to 20."}
 end
 alt the cart has no line for this item
-  note over cart, line
-    Creator: Cart keeps the new line. The first
+  note over cart, added
+    GRASP Creator · Cart keeps the new line. The first
     line also links the cart to the restaurant.
   end note
 else the cart already has a line for this item (BR-3)
-  cart -> line : set_quantity(quantity : int) : None
+  cart -> line : set_quantity(existing.quantity + quantity) : None
   note over cart, line
-    Sets the old quantity plus the new one on the existing line.
+    Cart updates the existing line and discards the temporary line.
     If the sum is above 20, set_quantity raises the same ValueError.
   end note
 end
@@ -120,7 +125,7 @@ end note
 
 == 4 - Calculate the fee and save the cart (BR-5, BR-12, BR-18) ==
 
-shopping -> shopping : fee(origin : str, address : Address) : Money
+shopping -> shopping : _fee(origin : str, address : Address) : Money
 shopping -> districts : get(name : str) : District
 districts --> shopping : District (of the restaurant)
 shopping -> district : delivery_fee_to(destination : str) : Money
@@ -128,12 +133,14 @@ district --> shopping : fee : Money
 shopping -> customers : save(customer : Customer) : Customer
 customers --> shopping : Customer
 shopping --> routes : (Cart, fee)
+routes -> routes : CartOut.of(cart, fee)
+note over routes, shopping : Controllers.edit_shopping commits on successful exit.
 routes --> customer : 200 CartOut {restaurantId, lines, subtotal, deliveryFee, total}
 
 note over customer, shopping
   ValueError: 400. NotFound: 404. Conflict: 409. GatewayUnavailable: 503.
   A malformed request is refused with 400 before Shopping is called.
-  The router logs every request and refusal in logs/ordering.log.
+  Ordering middleware logs requests and refusals in logs/ordering.log.
 end note
 
 legend bottom
@@ -147,7 +154,7 @@ legend bottom
   Protected Variations = CatalogGateway
 
   SOLID:
-  Dependency Inversion = Ordering's domain owns CatalogGateway and its
+  Dependency Inversion (DIP) = Ordering's domain owns CatalogGateway and its
   repositories and HttpCatalogClient & Sqlite classes implement them.
 endlegend
 @enduml

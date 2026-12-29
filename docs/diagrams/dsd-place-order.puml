@@ -9,7 +9,7 @@ skinparam NoteFontSize 11
 actor "customer\n(console client)" as customer
 
 box "Ordering service (8002)" #FFF4E6
-  participant "routes : ShoppingRoutes" as routes <<router>>
+  participant "shopping_routes" as routes <<router>>
   participant "shopping : Shopping" as shopping <<Controller>>
   participant "customers : CustomerRepository" as customers
   participant "clock : Clock" as clock
@@ -18,12 +18,13 @@ box "Ordering service (8002)" #FFF4E6
   participant "district : District" as district
   participant "customer : Customer" as buyer
   participant "cart : Cart" as cart
+  participant "menu : Menu" as menu
   participant "order : Order" as order
   participant "orders : OrderRepository" as orders
 end box
 
 box "Catalog service (8001)" #EEF8EE
-  participant "catalogRoutes : RestaurantRoutes" as croutes <<router>>
+  participant "restaurant_routes" as croutes <<router>>
   participant "catalog : Catalog" as ccatalog <<Controller>>
   participant "restaurants : RestaurantRepository" as restaurants
   participant "restaurant : Restaurant" as restaurant
@@ -33,6 +34,7 @@ end box
 note over customer, shopping
   The main line is the success path. Each break frame is a refusal that ends the request.
   Precondition: the customer is registered (UC1) and has added items to the cart (UC5).
+  Controllers.edit_shopping(id) locks this customer for the request. The SQLite write lock starts at the first write.
   Dashed arrows are return values. Calls that return None have no return arrow.
 end note
 
@@ -40,6 +42,7 @@ end note
 
 customer -> routes : POST /customers/{id}/orders
 routes -> shopping : place_order(id : int) : Order
+shopping -> shopping : _for_edit(id : int) : Customer
 shopping -> customers : get(id : int) : Customer
 break customer is unknown
   customers --> shopping : raises NotFound
@@ -47,16 +50,16 @@ break customer is unknown
   routes --> customer : 404 {"detail": "Customer not found."}
 end
 customers --> shopping : Customer (with address and cart)
-break cart is empty, or the address is missing (BR-4)
+break cart has no restaurant (BR-4)
   shopping --> routes : raises Conflict
-  routes --> customer : 409 {"detail": "Add an item to the cart first."}\nor {"detail": "Add a delivery address first."}
+  routes --> customer : 409 {"detail": "Add an item to the cart first."}
 end
 shopping -> clock : now() : datetime
 clock --> shopping : at
 
 == 2 - Ask Catalog for the opening status and the live menu (BR-10, BR-17) ==
 
-shopping -> shopping : open_menu(restaurant_id : str, at : datetime) : Menu
+shopping -> shopping : _open_menu(restaurant_id : str, at : datetime) : Menu
 shopping -> gw : is_open(restaurant_id : str, at : datetime) : bool
 gw -> croutes : GET /restaurants/{id}/open?at={at}
 break Catalog does not answer (timeout or connection failure, on either call)
@@ -98,13 +101,17 @@ note over ccatalog, restaurant
   The reply also carries the restaurant's district and minimum basket,
   so Ordering can apply BR-11 and BR-12 without reading Catalog's data.
 end note
+ccatalog -> restaurant : is_open(clock.now()) : bool
+restaurant --> ccatalog : bool
 ccatalog --> croutes : (Restaurant, open)
+croutes -> restaurant : items_by_category()
+restaurant --> croutes : grouped menu items
 croutes --> gw : 200 MenuOut {restaurant: {restaurantId, name, district,\ncuisine, open, minimumBasket}, categories}
 gw --> shopping : Menu
 
 == 3 - Calculate the fee and create the order (BR-5, BR-7, BR-11, BR-12) ==
 
-shopping -> shopping : fee(origin : str, address : Address) : Money
+shopping -> shopping : _fee(origin : str, address : Address) : Money
 shopping -> districts : get(name : str) : District
 districts --> shopping : District (of the restaurant)
 shopping -> district : delivery_fee_to(destination : str) : Money
@@ -112,30 +119,39 @@ district -> district : distance_to(destination : str) : Decimal
 district --> shopping : fee : Money
 
 shopping -> buyer : place_order(menu : Menu, fee : Money, at : datetime) : Order
-buyer -> cart : refresh(menu : Menu) : None
-note over cart
-  Each line takes the current Item
-  from menu.require_item(item_id).
-end note
-break an item is no longer on the menu (404) or is unavailable (409, BR-17)
-  buyer --> shopping : raises NotFound or Conflict
-  shopping --> routes : raises NotFound or Conflict
-  routes --> customer : 404 or 409 {"detail": "Remove the unavailable item first."}
+buyer -> order : from_cart(customer : Customer, menu : Menu,\nfee : Money, at : datetime) : Order
+break missing address, empty lines or mismatched restaurant (BR-4)
+  order --> buyer : raises Conflict
+  buyer --> shopping : raises Conflict
+  shopping --> routes : raises Conflict
+  routes --> customer : 409 e.g. {"detail": "Add a delivery address first."}
 end
-buyer -> cart : check_basket(minimum : Money) : None
-break subtotal is below the minimum basket, before the fee (BR-11)
+loop for each cart line
+  order -> menu : require_item(line.item.item_id) : Item
+  menu --> order : Item or raises NotFound
+  break missing or unavailable item (BR-17)
+    order --> buyer : raises NotFound or Conflict
+    buyer --> shopping : raises NotFound or Conflict
+    shopping --> routes : raises NotFound or Conflict
+    routes --> customer : 404 {"detail": "Item not found."}\nor 409 {"detail": "Remove the unavailable item first."}
+  end
+  order -> order : create frozen OrderLine with current name,\nprice and cart quantity
+end
+note over order
+  GRASP Creator · Order.from_cart builds a PLACED order
+  with copies of the address and restaurant, the fee
+  and placed_at = at. It has no number yet.
+end note
+order --> buyer : Order
+buyer -> cart : refresh(menu : Menu) : None
+buyer -> cart : check_basket(menu.listing.minimum_basket) : None
+break subtotal is below the minimum before the fee (BR-11, R01 example)
   cart --> buyer : raises Conflict
   buyer --> shopping : raises Conflict
   shopping --> routes : raises Conflict
-  routes --> customer : 409 {"detail": "Subtotal is below the minimum basket."}
+  routes --> customer : 409 {"detail": "The minimum basket is 150.00 TL before the delivery fee."}
+  note over buyer, order : The unsaved order is discarded. The stored cart is unchanged.
 end
-buyer -> order ** : from_cart(customer : Customer, menu : Menu,\nfee : Money, at : datetime) : Order
-note over order
-  Creator: Order creates one frozen OrderLine for each
-  cart line. It copies the names, current prices, address
-  and fee (BR-7). status = PLACED, placed_at = at.
-end note
-order --> buyer : Order
 buyer --> shopping : Order
 
 == 4 - Save the order and clear the cart in one transaction (BR-6, BR-18) ==
@@ -148,12 +164,14 @@ note over orders
 end note
 orders --> shopping : Order (with order_id)
 shopping --> routes : Order
+routes -> routes : ReceiptOut.of(order)
+note over routes, shopping : Controllers.edit_shopping commits on successful exit.
 routes --> customer : 201 ReceiptOut {orderId, status, restaurant, deliveryAddress, lines,\nsubtotal, deliveryFee, total, placedAt, paymentMethod}
 
 note over customer, shopping
   NotFound: 404. Conflict: 409. GatewayUnavailable: 503.
   A malformed ID is refused with 400 before Shopping is called.
-  The router logs every request and refusal in logs/ordering.log.
+  Ordering middleware logs requests and refusals in logs/ordering.log.
 end note
 
 legend bottom
@@ -166,7 +184,7 @@ legend bottom
   Protected Variations = CatalogGateway
 
   SOLID:
-  Dependency Inversion = Ordering's domain owns CatalogGateway and its
+  Dependency Inversion (DIP) = Ordering's domain owns CatalogGateway and its
   repositories and HttpCatalogClient & Sqlite classes implement them.
 endlegend
 @enduml

@@ -24,7 +24,7 @@ skinparam NoteFontSize 11
 actor "owner R01\n(console client)" as owner
 
 box "Ordering service (8002)" #FFF4E6
-  participant "routes : OrderRoutes" as routes <<router>>
+  participant "order_routes" as routes <<router>>
   participant "actions : OrderActions" as actions <<Controller>>
   participant "orders : OrderRepository" as orders
   participant "order : Order" as order
@@ -32,7 +32,7 @@ box "Ordering service (8002)" #FFF4E6
 end box
 
 box "Delivery service (8003)" #EEF5FF
-  participant "routes : AssignmentRoutes" as droutes <<router>>
+  participant "assignment_routes" as droutes <<router>>
 end box
 
 note over owner, droutes
@@ -45,9 +45,12 @@ end note
 == Failure scenario · Delivery does not answer: Ordering refuses and the order stays PLACED ==
 
 owner -> routes : POST /orders/1002/accept\nX-Restaurant-Id: R01 {"prepMinutes": 20}
+note over routes, actions : Controllers.edit_orders opens a unit of work with lock_on_save=True.
 routes -> actions : accept(id : int, owner_id : str, prep_minutes : int) : OrderView
+actions -> actions : _for_owner(id, owner_id)
 actions -> orders : get(id : int) : Order
 orders --> actions : Order (status = PLACED)
+actions -> actions : _transition(original) keeps the status and copies the order
 actions -> order : accept(prep_minutes : int, delivery : DeliveryGateway, clock : Clock) : str | None
 note right of order
   status.require_transition_to(ACCEPTED) and the 5–90 minute check pass.
@@ -56,26 +59,32 @@ note right of order
 end note
 
 order -> gw : assign(order_id : int, restaurant_district : str) : str | None
-gw -> droutes : POST /assignments {orderId, restaurantDistrict}
-note right of droutes : timeout or connection failure (httpx.Timeout)
-gw -> gw : catch httpx.TimeoutException, httpx.ConnectError
+loop two failed attempts with the same order ID
+  gw -> droutes : POST /assignments {orderId, restaurantDistrict}
+  note right of droutes : timeout or connection failure
+  gw -> gw : _send maps httpx.HTTPError to GatewayUnavailable("Delivery")
+  opt after the first failure only
+    gw -> gw : time.sleep(RETRY_DELAY) · 0.25 s
+  end
+end
 note right of gw
-  SOLID Dependency Inversion: the adapter turns every transport failure
-  into the domain's GatewayUnavailable. The domain never sees httpx.
+  SOLID DIP · Only assign retries GatewayUnavailable.
+  If the second call succeeds, continue the normal acceptance.
+  A 400 or 404 is propagated without retry.
 end note
-gw --> order : raises GatewayUnavailable(service = "delivery")
+gw --> order : raises GatewayUnavailable("Delivery")
 order --> actions : raises GatewayUnavailable
 note right of actions
-  Nothing was saved: orders.save(order, expected_status) is never called,
-  and no local transaction was opened, so there is nothing to roll back.
+  _transition skips orders.save. No SQLite write begins.
+  Controllers.edit_orders exits without committing.
 end note
 actions --> routes : raises GatewayUnavailable
-routes -> routes : map GatewayUnavailable to 503, log the refusal in logs/ordering.log
+note over routes : api.errors maps the refusal to 503. Middleware logs it in logs/ordering.log.
 routes --> owner : 503 {"detail": "Delivery is unavailable. Refresh the order and retry if it is still PLACED."}
 
 == After the failure · Retry when Delivery is back (the order is still PLACED) ==
 
-owner -> routes : POST /orders/1002/accept (again)
+owner -> routes : POST /orders/1002/accept (manual retry)\nX-Restaurant-Id: R01 {"prepMinutes": 20}
 note right of routes
   The same request follows the success path of dsd-accept-order.puml.
   If Delivery had processed the first call and only its reply was lost,
@@ -85,8 +94,7 @@ end note
 
 legend bottom
   GRASP: Controller = OrderActions, Information Expert = Order, Protected Variations = DeliveryGateway.
-  SOLID: Dependency Inversion = the domain owns DeliveryGateway and GatewayUnavailable;
-  HttpDeliveryClient implements the gateway and is the only class that knows httpx.
-  Never half-save: Ordering calls Delivery before it changes or saves anything, so a failed call leaves its data unchanged.
+  SOLID DIP · The domain owns DeliveryGateway and GatewayUnavailable. HttpDeliveryClient handles the HTTP calls.
+  A failed acceptance leaves Ordering unchanged. Delivery may already have stored an assignment or queue entry.
 endlegend
 @enduml

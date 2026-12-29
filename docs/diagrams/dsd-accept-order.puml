@@ -28,7 +28,7 @@ skinparam note {
 actor "Restaurant\nowner" as Owner
 boundary "Console\nclient" as UI
 box "Ordering · 8002" #F1F6FC
-    boundary "OrderRoutes" as API
+    boundary "order_routes" as API
     control "OrderActions" as Actions
     participant "orders\n: OrderRepository" as Orders
     entity "order\n: Order" as Order
@@ -36,7 +36,7 @@ box "Ordering · 8002" #F1F6FC
     participant "delivery\n: DeliveryGateway" as Gateway
 end box
 box "Delivery · 8003" #F0F8F4
-    boundary "AssignmentRoutes" as DispatchAPI
+    boundary "assignment_routes" as DispatchAPI
     control "DeliveryDesk" as Desk
     participant "uow\n: UnitOfWork" as Uow
     participant "uow.jobs\n: JobRepository" as Jobs
@@ -52,6 +52,7 @@ note over Owner, API : The owner has logged in for R01 through Catalog.
 Owner -> UI : Accept order\n(20 min)
 UI -[#185FA5]> API : **POST /orders/{id}/accept**\nX-Restaurant-Id: R01\n{"prepMinutes": 20}
 activate API #DAEAFE
+note over API, Actions : Controllers.edit_orders opens a unit of work with lock_on_save=True.
 API -> Actions : accept(id, owner_id,\nbody.prep_minutes)
 activate Actions #DAEAFE
 Actions -> Actions : _for_owner(id, owner_id)
@@ -62,6 +63,7 @@ break Missing order or wrong restaurant
     API --> UI : 404 · Order not found
     UI --> Owner : Refresh the list
 end
+Actions -> Actions : _transition(original) copies the order\nand records its status
 Actions -> Order : accept(prep_minutes, delivery, clock)
 activate Order #DAEAFE
 Order -> Status : require_transition_to(ACCEPTED)
@@ -78,10 +80,11 @@ activate Gateway #DAEAFE
 note over Gateway, DispatchAPI
     **SOLID Dependency Inversion (DIP)**
     HttpDeliveryClient implements DeliveryGateway.
-    Each synchronous httpx call has a timeout.
+    Each call uses httpx.Timeout(2.0). On GatewayUnavailable,
+    assign retries once after 0.25 s with the same order ID.
 end note
 Gateway -[#185FA5]> DispatchAPI : **POST /assignments**\n{orderId, restaurantDistrict}
-break Delivery does not answer (see dsd-accept-order-delivery-down.puml)
+break Both attempts fail (see dsd-accept-order-delivery-down.puml)
     Gateway --> Order : GatewayUnavailable
     Order --> Actions : GatewayUnavailable
     Actions --> API : GatewayUnavailable
@@ -92,14 +95,27 @@ end
 activate DispatchAPI #D1F0E3
 DispatchAPI -> Desk : assign(body.order_id,\nbody.restaurant_district)
 
+Desk -> Desk : _check_order_id(order_id)
+Desk -> Map : knows(restaurant_district)
+break Invalid order ID or unknown district
+    Desk --> DispatchAPI : InvalidRequest
+    DispatchAPI --> Gateway : 400 · detail
+    Gateway --> Order : ValueError
+    Order --> Actions : ValueError
+    Actions --> API : ValueError
+    API --> UI : 400 · detail
+end
+
 group Delivery · BEGIN IMMEDIATE in its own SQLite file (BR-18)
     Desk -> Uow : ~__enter~__()
     Desk -> Jobs : get_by_order(order_id)
     Jobs --> Desk : job or None
-    Desk -> Queue : contains(order_id)
-    Queue --> Desk : queued (bool)
+    opt No stored job
+        Desk -> Queue : contains(order_id)
+        Queue --> Desk : queued (bool)
+    end
     alt Order already assigned or queued
-        note over Desk, Queue : Reuse the stored courier ID or None without creating a duplicate.
+        note over Desk, Queue : Return the stored courier ID or None. No write or commit on a replay.
     else New assignment
         Desk -> Couriers : find_available()
         Couriers --> Desk : online couriers with no active job
@@ -109,13 +125,14 @@ group Delivery · BEGIN IMMEDIATE in its own SQLite file (BR-18)
             Map --> Dispatcher : km
         end
         note over Dispatcher, Courier
-            **GRASP Information Expert · BR-15**
+            **GRASP Pure Fabrication (BR-15)**
             Shortest distance to the restaurant wins.
             Break ties by lowest courier ID.
             At R01, C01 wins a 2 km tie with C06.
         end note
         Dispatcher --> Desk : courier or None
         alt Free courier found
+            Desk -> Desk : _create_job(uow, courier,\norder_id, restaurant_district)
             Desk -> Courier : take_job(order_id)  (BR-16)
             note over Desk, Jobs : Create an ASSIGNED Job with courier.courier_id\nand assigned_at = clock.now().
             Desk -> Jobs : add(job)
@@ -124,8 +141,8 @@ group Delivery · BEGIN IMMEDIATE in its own SQLite file (BR-18)
             Desk -> Queue : enqueue(WaitingEntry(order_id,\nrestaurant_district, clock.now()))
             note over Desk, Queue : courier_id = None · Oldest waiting order first.
         end
+        Desk -> Uow : commit()
     end
-    Desk -> Uow : commit()
 end
 Desk --> DispatchAPI : AssignmentResult\n(order_id, courier_id)
 DispatchAPI --[#185FA5]> Gateway : **200** · {orderId, courierId}\ncourierId = ID or null
@@ -143,8 +160,10 @@ Order --> Actions : courier_id or None
 deactivate Order
 Actions -> Orders : save(order,\nexpected_status=OrderStatus.PLACED)
 alt Stored status is still PLACED
-    Orders --> Actions : Committed in Ordering
+    Orders --> Actions : Conditional update succeeded
     Actions --> API : OrderView(order,\ncourier_id)
+    API -> API : AcceptanceOut.of_view(view)
+    note over API, Actions : Controllers.edit_orders commits before the response.
     API --[#185FA5]> UI : **200** · AcceptanceOut\n{orderId, status, prepMinutes,\nacceptedAt, courierId}
     UI --> Owner : Accepted\ncourier ID or waiting
 else Status changed before the conditional update
@@ -163,6 +182,7 @@ deactivate API
 legend bottom
     **Change log · I2 → I3**   HTTP and separate local commits replace the shared transaction so each service owns its data.
     **GRASP Controller**   Each router delegates to OrderActions or DeliveryDesk. Each API logs requests and refusals.
+    **GRASP Creator**   DeliveryDesk creates the Job or WaitingEntry. Courier checks its own availability (GRASP Information Expert).
     **Repository Protocols**   Each domain defines its own interfaces. Only the local DAL accesses SQLite.
 endlegend
 @enduml

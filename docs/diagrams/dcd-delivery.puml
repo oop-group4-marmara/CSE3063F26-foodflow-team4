@@ -83,26 +83,24 @@ package "api  /  Pydantic responses" as Responses #F1F6FC {
 }
 
 package "api  /  FastAPI and Pydantic" as API #F1F6FC {
-  class CourierRoutes <<router>> {
-    - desk: DeliveryDesk
-    + login(body: LoginIn): CourierOut
-    + go_online(id: str): CourierOut
-    + go_offline(id: str): CourierOut
-    + current_job(id: str): CurrentJobOut
-    + pick_up(id: str, order_id: int): JobOut
-    + deliver(id: str, order_id: int): JobOut
+  class courier_routes <<APIRouter>> {
+    + login(desk: Desk, body: LoginIn): CourierOut
+    + go_online(desk: Desk, id: str): CourierOut
+    + go_offline(desk: Desk, id: str): CourierOut
+    + current_job(desk: Desk, id: str): CurrentJobOut
+    + pick_up(desk: Desk, id: str, order_id: OrderId): JobOut
+    + deliver(desk: Desk, id: str, order_id: OrderId): JobOut
   }
-  class AssignmentRoutes <<router>> {
-    - desk: DeliveryDesk
-    + create(body: AssignmentIn): AssignmentOut
-    + get(order_id: int): AssignmentOut
+  class assignment_routes <<APIRouter>> {
+    + create(desk: Desk, body: AssignmentIn): AssignmentOut
+    + get(desk: Desk, order_id: OrderId): AssignmentOut
   }
   class LoginIn <<Pydantic>> {
     + courier_id: str
     + pin: str
   }
   class AssignmentIn <<Pydantic>> {
-    + order_id: int
+    + order_id: StrictInt
     + restaurant_district: str
   }
   class ErrorMapper <<Pure Fabrication>> {
@@ -110,10 +108,10 @@ package "api  /  FastAPI and Pydantic" as API #F1F6FC {
     + {static} handle(request: Request, exc: DeliveryError): JSONResponse
     + {static} handle_validation(request: Request, exc: RequestValidationError): JSONResponse
   }
-  CourierRoutes .up.> LoginIn
-  AssignmentRoutes .up.> AssignmentIn
-  CourierRoutes -[hidden]right- AssignmentRoutes
-  note top of CourierRoutes
+  courier_routes .up.> LoginIn
+  assignment_routes .up.> AssignmentIn
+  courier_routes -[hidden]right- assignment_routes
+  note top of courier_routes
     **GRASP Controller**
     Each router calls DeliveryDesk once.
     The router parses the request and maps the result.
@@ -123,11 +121,11 @@ package "api  /  FastAPI and Pydantic" as API #F1F6FC {
 
 package "domain  /  Plain Python" as Domain #F6FAF7 {
   class DeliveryDesk <<Controller>> {
-    - uow_factory: Callable[[], UnitOfWork]
-    - ordering: OrderingGateway
-    - dispatcher: Dispatcher
-    - districts: DistrictMap
-    - clock: Clock
+    - _uow_factory: Callable[[], UnitOfWork]
+    - _ordering: OrderingGateway
+    - _dispatcher: Dispatcher
+    - _districts: DistrictMap
+    - _clock: Clock
     + login(id: str, pin: str): Courier
     + go_online(id: str): Courier
     + go_offline(id: str): Courier
@@ -136,31 +134,35 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
     + assignment_for(order_id: int): AssignmentResult
     + pick_up(id: str, order_id: int): Job
     + deliver(id: str, order_id: int): Job
-    - offer_waiting_order(uow: UnitOfWork, courier: Courier): Job | None
-    - confirm_replayed(order_id: int, expected: OrderStatus, refusal: GatewayRefused): OrderInfo
-    - drop_stale_job(order_id: int): None
-    - require_courier(uow: UnitOfWork, id: str): Courier
-    - require_own_job(uow: UnitOfWork, courier: Courier, order_id: int): Job
+    - _offer_waiting_order(uow: UnitOfWork, courier: Courier): Job | None
+    - _create_job(uow: UnitOfWork, courier: Courier, order_id: int, restaurant_district: str): Job
+    - _confirm_replayed(order_id: int, expected: OrderStatus, refusal: GatewayRefused): OrderInfo
+    - _drop_stale_job(order_id: int): None
+    - {static} _check_order_id(order_id: int): None
+    - _require_courier(uow: UnitOfWork, id: str): Courier
+    - _require_own_job(uow: UnitOfWork, courier: Courier, order_id: int): Job
   }
   class Dispatcher {
-    - districts: DistrictMap
+    - _districts: DistrictMap
     + choose_courier(candidates: list[Courier], restaurant_district: str): Courier | None
     + choose_waiting(queue: list[WaitingEntry]): WaitingEntry | None
   }
   class DistrictMap {
-    - distances: dict[frozenset[str], Decimal]
-    - same_district_km: Decimal
+    - _distances: dict[frozenset[str], Decimal]
+    - _same_district_km: Decimal
+    - _districts: frozenset[str]
     + knows(district: str): bool
     + distance_km(a: str, b: str): Decimal
   }
 
   class Courier <<dataclass>> {
-    - courier_id: str
-    - name: str
-    - pin: str
-    - district: str
-    - online: bool
-    - current_order_id: int | None
+    + courier_id: str
+    + name: str
+    + pin: str
+    + district: str
+    + online: bool
+    + current_order_id: int | None
+    + __post_init__(): None
     + is_available: bool  <<property>>
     + has_job: bool  <<property>>
     + verify_pin(pin: str): bool
@@ -171,13 +173,13 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
     + release_job(order_id: int): None
   }
   class Job <<dataclass>> {
-    - order_id: int
-    - courier_id: str
-    - restaurant_district: str
-    - status: JobStatus
-    - assigned_at: datetime
-    - picked_up_at: datetime | None
-    - delivered_at: datetime | None
+    + order_id: int
+    + courier_id: str
+    + restaurant_district: str
+    + status: JobStatus
+    + assigned_at: datetime
+    + picked_up_at: datetime | None
+    + delivered_at: datetime | None
     + belongs_to(courier_id: str): bool
     + pick_up(at: datetime): None
     + deliver(at: datetime): None
@@ -231,10 +233,11 @@ package "domain  /  Plain Python" as Domain #F6FAF7 {
   end note
 
   note right of Dispatcher
-    **GRASP Information Expert / Pure Fabrication (BR-15)**
+    **GRASP Pure Fabrication (BR-15)**
     Needs couriers and distances, belongs to neither.
     choose_courier: nearest current district, tie goes
-    to the lowest courier ID. choose_waiting: oldest first.
+    to the lowest courier ID. choose_waiting takes the
+    first entry by insertion position, even after a restart.
   end note
 
   note left of Job
@@ -258,8 +261,8 @@ package "domain  /  Protocols" as Protocols #F6FAF7 {
     + couriers: CourierRepository
     + jobs: JobRepository
     + waiting: WaitingQueueRepository
-    + __enter__(): UnitOfWork
-    + __exit__(*exc_info: object): None
+    + ~__enter__(): Self
+    + ~__exit__(*exc_info: object): None
     + commit(): None
     + rollback(): None
   }
@@ -313,19 +316,19 @@ package "domain  /  Protocols" as Protocols #F6FAF7 {
 
 package "dal" as DAL #F3F6FA {
   class SqliteUnitOfWork {
-    - db_path: str
-    - db: sqlite3.Connection | None
+    - _db_path: str
+    - _db: sqlite3.Connection | None
     + couriers: SqliteCourierRepository
     + jobs: SqliteJobRepository
     + waiting: SqliteWaitingQueueRepository
     + create_schema(): None
-    + __enter__(): SqliteUnitOfWork
-    + __exit__(*exc_info: object): None
+    + ~__enter__(): Self
+    + ~__exit__(*exc_info: object): None
     + commit(): None
     + rollback(): None
   }
   class SqliteCourierRepository {
-    - db: sqlite3.Connection
+    - _db: sqlite3.Connection
     + seed(path: Path): None
     + all(): list[Courier]
     + add(courier: Courier): None
@@ -334,7 +337,7 @@ package "dal" as DAL #F3F6FA {
     + save(courier: Courier): None
   }
   class SqliteJobRepository {
-    - db: sqlite3.Connection
+    - _db: sqlite3.Connection
     + all(): list[Job]
     + add(job: Job): None
     + get_by_order(order_id: int): Job | None
@@ -343,35 +346,36 @@ package "dal" as DAL #F3F6FA {
     + delete(order_id: int): None
   }
   class SqliteWaitingQueueRepository {
-    - db: sqlite3.Connection
+    - _db: sqlite3.Connection
     + enqueue(entry: WaitingEntry): None
     + list_oldest_first(): list[WaitingEntry]
     + contains(order_id: int): bool
     + remove(order_id: int): None
   }
   class SqliteDistrictRepository {
-    - db: sqlite3.Connection
+    - _db: sqlite3.Connection
     + seed(path: Path): None
     + load_map(): DistrictMap
   }
   class HttpOrderingClient {
-    - client: httpx.Client
-    - timeout: httpx.Timeout
+    - _client: httpx.Client
+    - _timeout: httpx.Timeout
     + mark_picked_up(order_id: int): None
     + mark_delivered(order_id: int): str
     + job_details(order_id: int): OrderInfo
   }
   class AppClock {
-    - start: datetime
-    - monotonic_start: float
+    - _start: datetime
+    - _monotonic_start: float
     + now(): datetime
   }
 }
 
-JobViewOut -[hidden]down- CourierRoutes
-AssignmentOut -[hidden]down- AssignmentRoutes
-CourierRoutes --> DeliveryDesk
-AssignmentRoutes --> DeliveryDesk
+JobViewOut -[hidden]down- courier_routes
+AssignmentOut -[hidden]down- assignment_routes
+courier_routes --> DeliveryDesk
+assignment_routes --> DeliveryDesk
+DeliveryDesk --> DistrictMap : knows
 DeliveryDesk --> Dispatcher
 Dispatcher --> DistrictMap
 DeliveryDesk ..> Courier
@@ -413,17 +417,19 @@ SqliteUnitOfWork *-- SqliteJobRepository
 SqliteUnitOfWork *-- SqliteWaitingQueueRepository
 
 legend bottom
-  **GRASP Controller / Creator**   DeliveryDesk is the one controller of the service. It creates Job and WaitingEntry from the data it holds.
-  **SOLID Dependency Inversion (DIP) / Protected Variations**   Each «interface» is a domain Protocol. Tests inject FakeOrderingGateway and a fixed clock.
-  **Never half-save**   Pick-up and delivery check Courier and Job first, call Ordering outside any transaction, then commit once in a UnitOfWork.
-  **Retry**   A replay gets 200 again. If Job.has_reached(target), DeliveryDesk answers from its own record and does not call Ordering. Otherwise Ordering answers a replay with 409, confirm_replayed asks job_details, and if the order already has the target status Delivery only saves.
-  **Stale job**   drop_stale_job removes a job only when OrderInfo.is_stale (CANCELLED or REJECTED). A queue entry is cleaned when it has become a job and the courier tries to pick up. Ordering has no withdraw operation, so Ordering needs no new endpoint.
+  **GRASP Controller**   FastAPI injects DeliveryDesk through the Desk dependency. DeliveryDesk coordinates domain operations.
+  **GRASP Creator**   DeliveryDesk creates WaitingEntry and uses _create_job to assign a courier and add a Job.
+  **GRASP Pure Fabrication**   ErrorMapper translates domain errors into HTTP replies.
+  **GRASP Protected Variations**   Tests inject FakeOrderingGateway and a fixed clock through domain Protocols.
+  **Transitions**   DeliveryDesk checks a copy of the job before calling Ordering outside the unit of work. Only the second unit of work saves changes.
+  **Retry**   Job.has_reached checks the exact target state. After a 409, _confirm_replayed calls job_details to detect a transition already saved by Ordering.
+  **Stale job**   On a refused pick-up, _drop_stale_job releases the courier only for CANCELLED or REJECTED orders with an unstarted job.
   **Ordering outage**   current_job calls Ordering only for an active job. GatewayUnavailable becomes 503 and GatewayRefused becomes 409. order_status is Ordering's status, kept apart from JobStatus.
   **BR-16 race**   DeliveryDesk captures expected_status before calling Ordering. JobRepository.save updates only a matching order ID and status, else it raises JobStatusConflict.
-  **Interface Segregation (ISP)**   OrderingGateway has the three calls Delivery needs. Three small repository Protocols replace one large one.
-  **Low Coupling**   HttpOrderingClient returns local types. It raises GatewayUnavailable on timeout and GatewayRefused on a 404 or 409.
+  **SOLID DIP, ISP**   The domain defines small Protocols for the DAL. UnitOfWork exposes couriers, jobs and waiting. Startup uses DistrictRepository separately.
+  **GRASP Low Coupling**   HttpOrderingClient returns local types. It raises GatewayUnavailable on timeout and GatewayRefused on a 404 or 409.
   **API**   Pydantic maps Python fields to camelCase JSON (order_status becomes orderStatus). ErrorMapper maps InvalidRequest to 400, NotFound to 404, Conflict to 409 and GatewayUnavailable to 503. Pydantic models are for the API only.
-  **Clock / main.py**   main.py is the composition root. It injects an AppClock starting at FOODFLOW_TIME or system time and applies BEGIN IMMEDIATE in every UnitOfWork.
+  **Startup**   main.py supplies AppClock and a unit of work factory. SqliteUnitOfWork opens a fresh connection and starts BEGIN IMMEDIATE on entry.
 endlegend
 caption I3 · New service. Delivery asks Ordering over HTTP through a domain Protocol and keeps couriers, jobs and the waiting queue in its own SQLite file.
 @enduml
