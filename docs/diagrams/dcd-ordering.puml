@@ -124,7 +124,7 @@ package "api  /  Pydantic responses" as Responses #F1F6FC {
 
 package "api  /  FastAPI and Pydantic" as API #F1F6FC {
   class ShoppingRoutes <<router>> {
-    - shopping: Shopping
+    - controllers: Controllers
     + register(body: RegistrationIn): CustomerOut
     + login(body: LoginIn): CustomerOut
     + restaurants(id: int, cuisine: str | None, district: str | None): list[RestaurantOut]
@@ -137,7 +137,7 @@ package "api  /  FastAPI and Pydantic" as API #F1F6FC {
     + place_order(id: int): ReceiptOut
   }
   class OrderRoutes <<router>> {
-    - orders: OrderActions
+    - controllers: Controllers
     + history(id: int): list[OrderViewOut]
     + cancel(id: int, body: CancelIn): StatusOut
     + restaurant_orders(id: str, owner_id: str, status: OrderStatus | None): list[OrderViewOut]
@@ -147,6 +147,17 @@ package "api  /  FastAPI and Pydantic" as API #F1F6FC {
     + job(id: int): JobOut
     + picked_up(id: int): StatusOut
     + delivered(id: int): CompletionOut
+  }
+  class Controllers <<Creator>> {
+    - open_unit_of_work: Callable[..., UnitOfWork]
+    - catalog: CatalogGateway
+    - delivery: DeliveryGateway
+    - clock: Clock
+    + read_shopping(): Iterator[Shopping]
+    + registration(): Iterator[Shopping]
+    + edit_shopping(customer_id: int): Iterator[Shopping]
+    + read_orders(): Iterator[OrderActions]
+    + edit_orders(): Iterator[OrderActions]
   }
   class RegistrationIn <<Pydantic>> {
     + name: str
@@ -390,6 +401,13 @@ package "domain  /  Protocols" as Protocols #F6FAF7 {
   interface DistrictRepository <<interface>> {
     + get(name: str): District
   }
+  interface UnitOfWork <<interface>> {
+    + customers: CustomerRepository
+    + orders: OrderRepository
+    + districts: DistrictRepository
+    + commit(): None
+    + rollback(): None
+  }
   interface CatalogGateway <<interface>> {
     + restaurants(cuisine: str | None, district: str | None): list[Listing]
     + menu(restaurant_id: str): Menu
@@ -422,6 +440,7 @@ package "dal" as DAL #F3F6FA {
   class SqliteUnitOfWork {
     - db_path: str
     - read_only: bool
+    - lock_on_save: bool
     - db: sqlite3.Connection | None
     + customers: SqliteCustomerRepository
     + orders: SqliteOrderRepository
@@ -478,8 +497,11 @@ package "dal" as DAL #F3F6FA {
 OrderViewOut -[hidden]down- OrderRoutes
 CartOut -[hidden]down- AddItemIn
 MenuOut -[hidden]down- RegistrationIn
-ShoppingRoutes --> Shopping
-OrderRoutes --> OrderActions
+ShoppingRoutes --> Controllers
+OrderRoutes --> Controllers
+Controllers ..> Shopping : <<create>>
+Controllers ..> OrderActions : <<create>>
+Controllers ..> UnitOfWork
 Shopping ..> Customer
 Shopping ..> District
 OrderActions ..> Order
@@ -515,6 +537,7 @@ RestaurantRef -[hidden]down- NotFound
 RestaurantRef -[hidden]down- Conflict
 RestaurantRef -[hidden]down- OrderStatusConflict
 
+UnitOfWork <|.. SqliteUnitOfWork
 CustomerRepository <|.. SqliteCustomerRepository
 OrderRepository <|.. SqliteOrderRepository
 DistrictRepository <|.. SqliteDistrictRepository
@@ -533,6 +556,7 @@ legend bottom
   **Conflict**   If the update affects zero rows, the repository raises OrderStatusConflict. The API returns HTTP 409.
   **Low Coupling**   Both HTTP clients return local types and raise GatewayUnavailable on timeout or connection failure. Both raise NotFound on a 404.
   **API**   Pydantic maps Python fields to camelCase JSON. ValueError maps to HTTP 400, NotFound to 404, Conflict to 409 and GatewayUnavailable to 503.
+  **Never lock while waiting**   Controllers gives each request its own controller and commits when it succeeds. The database is locked only while a change is saved, so a slow Catalog or Delivery cannot stop other requests.
   **Clock**   main.py injects a clock starting at FOODFLOW_TIME or system time. Tests use a fixed clock.
 endlegend
 caption I2 → I3 · Typed Python values and domain Protocols replace Java references to shared menu, courier and storage objects.

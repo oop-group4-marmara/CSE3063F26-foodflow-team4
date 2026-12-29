@@ -3,6 +3,7 @@ from contextlib import closing
 from pathlib import Path
 from typing import Self
 
+from ..domain.repositories import UnitOfWork
 from .customer_repository import SqliteCustomerRepository
 from .district_repository import SqliteDistrictRepository
 from .order_repository import SqliteOrderRepository
@@ -33,19 +34,24 @@ SELECT 1 FROM orders
 """
 
 
-class SqliteUnitOfWork:
+class SqliteUnitOfWork(UnitOfWork):
     """One connection and one transaction for each `with` block.
 
-    A read-only unit of work does not wait for a writer and cannot block one.
+    A read-only unit of work does not wait for a writer and cannot block one. With
+    lock_on_save, the transaction starts at the first change instead of at once, so
+    that another service can be called before it.
     """
 
     customers: SqliteCustomerRepository
     orders: SqliteOrderRepository
     districts: SqliteDistrictRepository
 
-    def __init__(self, db_path: str | Path, *, read_only: bool = False) -> None:
+    def __init__(
+        self, db_path: str | Path, *, read_only: bool = False, lock_on_save: bool = False
+    ) -> None:
         self._db_path = str(db_path)
         self._read_only = read_only
+        self._lock_on_save = lock_on_save
         self._db: sqlite3.Connection | None = None
 
     def create_schema(self) -> None:
@@ -103,13 +109,16 @@ class SqliteUnitOfWork:
         return None
 
     def __enter__(self) -> Self:
-        db = sqlite3.connect(self._db_path, isolation_level=None)
+        # With IMMEDIATE, sqlite3 sends BEGIN IMMEDIATE itself before the first change.
+        db = sqlite3.connect(
+            self._db_path, isolation_level="IMMEDIATE" if self._lock_on_save else None
+        )
         try:
             db.execute("PRAGMA foreign_keys = ON")
             if self._read_only:
                 db.execute("PRAGMA query_only = ON")
                 db.execute("BEGIN")
-            else:
+            elif not self._lock_on_save:
                 db.execute("BEGIN IMMEDIATE")
         except sqlite3.Error:
             db.close()
