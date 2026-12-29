@@ -1,4 +1,4 @@
-# Use-case model · Iteration 3 
+# Use-case model · Iteration 3
 
 **Change log (I2 → I3).**
 - **Service system.** FoodFlow is now three services (Catalog, Ordering, Delivery) and a console client. Actors, use-case goals and step numbers are unchanged, so SSDs and contracts still point to the same steps. FoodFlow stays one system in this model; the services appear only where their failure changes what an actor sees.
@@ -26,15 +26,19 @@ Operations that do not need the stopped service keep working (R-10). A lost repl
 ## Brief use cases
 **UC1 Identify the Customer** — *The Customer wants to save their information so that orders reach them correctly. So the Customer registers with name, e-mail and address, and the system keeps it and makes them the current Customer. Next time the e-mail alone is enough. A duplicate e-mail at registration, or an unknown one at login, is refused. (BR-8)*
 
-**UC2 Browse restaurants** — *The Customer wants to see all the Restaurants in FoodFlow. So the system lists every Restaurant with its name, cuisine, district, open or closed state, minimum basket and delivery fee for the Customer's district. If the restaurant data cannot be fetched, see S2. (BR-10, BR-12)*
+**UC2 Browse restaurants** — *The Customer wants to see all the Restaurants in FoodFlow. So the system lists every Restaurant with its name, cuisine, district, open or closed state and delivery fee for the Customer's district. If the restaurant data cannot be fetched, see S2. (BR-10, BR-12)*
 
 **UC3 Filter Restaurants** — *The Customer wants a specific kind of food or only the Restaurants in a district. The Customer gives a cuisine, a district or both and the system shows the Restaurants whose values contain the text, ignoring case, or reports that none were found. See S2.*
 
-**UC4 View Menu** — *When the Customer has chosen a Restaurant, they want the Menu. So the system lists the items by category with their prices, marks the unavailable ones and shows the delivery fee. See S2. (BR-17)*
+**UC4 View Menu** — *When the Customer has chosen a Restaurant, they want the Menu. So the system lists the items by category with their prices and marks the unavailable ones. See S2. (BR-17)*
 
-**UC7 View Orders** — *The Customer asks for their previous Orders so the system lists each one with its number, Restaurant, total, status, any rejection reason and the Courier if one is assigned. Only an order that reached acceptance needs a Courier lookup; if that lookup gets no answer, the list is refused (S2).*
+**UC7 View Orders** — *The Customer asks for their previous Orders so the system lists each one with its number, Restaurant, total, status and the Courier if one is assigned. Only an order that reached acceptance needs a Courier lookup; if that lookup gets no answer, the list is refused (S2).*
 
 **UC8 Check Order Status** — *After placing the order, the Customer wants to see whether it is still at the restaurant or on its way. The system presents the current status and who is carrying it, through the same order list as UC7, so S2 applies in the same way.*
+
+**UC9 Review Restaurant** (out of scope) — *After a delivery, the Customer wants to share their opinion of the Restaurant.*
+
+**UC10 Rate Courier** (out of scope) — *After a delivery, the Customer wants to rate the Courier who brought the order.*
 
 **UC11 Manage Menu** — *The Owner logs in with the restaurant id and PIN and wants to keep the menu up to date. The Owner views the menu, adds a menu item (name, category, price), changes a price, or marks an item available or unavailable, only for their own restaurant. The change affects carts and future orders; placed orders keep their prices. (F8, BR-7, BR-17)*
 
@@ -44,11 +48,11 @@ Operations that do not need the stopped service keep working (R-10). A lost repl
 
 **UC14 Deliver Order** — *The assigned Courier picks up a READY order at the restaurant and later delivers it. After the delivery the Courier is in the delivery district and gets the next waiting order. Fully dressed below. (F14, BR-14, BR-15, BR-16)*
 
-**UC15 Oversee Restaurants, Couriers and Orders** — *The Platform Administrator always wants information about how the system is running. So the system presents the Restaurants, the Couriers and the Orders with their statuses, making a stalled Restaurant or a late delivery visible.*
+**UC15 Oversee Restaurants, Couriers and Orders** (out of scope) — *The Platform Administrator always wants information about how the system is running. So the system presents the Restaurants, the Couriers and the Orders with their statuses, making a stalled Restaurant or a late delivery visible.*
 
-**UC16 Configure Fees and Promotions** — *Over time, the Platform Administrator will need to configure the fee and make promotions for Customers. The system applies the updated settings to all orders placed after the change.*
+**UC16 Configure Fees and Promotions** (out of scope) — *Over time, the Platform Administrator will need to configure the fee and make promotions for Customers. The system applies the updated settings to all orders placed after the change.*
 
-**UC17 Apply Promotions** — *After the Customer adds items to the Cart, the system displays the available promotions. When the Customer selects a promotion, the system applies it and updates the Cart total, which is calculated from the item prices plus the computed fees, minus the promotion discount.*
+**UC17 Apply Promotions** (out of scope) — *After the Customer adds items to the Cart, the system displays the available promotions. When the Customer selects a promotion, the system applies it and updates the Cart total, which is calculated from the item prices plus the computed fees, minus the promotion discount.*
 
 ## Fully dressed use cases
 
@@ -147,8 +151,8 @@ Very frequent: several times in every ordering session, and the most used use ca
 - 2d. The subtotal is below the Restaurant's minimum basket. System refuses the order and reports the minimum basket. (BR-11)
 - 2e. An item in the cart has become unavailable. System refuses the order until the Customer removes it. (BR-17)
 - 2f. Restaurant and menu data do not answer. System creates no order and keeps the cart (S2).
-- 3b. The Customer does not confirm. No order is created and the cart is kept.
 - 3a. The price is not positive or the quantity is not in the range. System stops placing the order and reports it. (BR-1)
+- 3b. The Customer does not confirm. No order is created and the cart is kept.
 - 4a. The order number is not greater than every number already given out, so it cannot be assigned. System reports it to the Customer. (BR-6)
 - 5a. The order is stored but the reply with the receipt does not reach the Customer. System reports the failure; the Customer checks the order through UC7 before trying again.
 - 7a. Customer cancels the order.
@@ -296,10 +300,11 @@ Matches the endpoint tables in [catalog.md](api/catalog.md), [ordering.md](api/o
 | UC4 | Ordering `GET /customers/{id}/restaurants/{restaurantId}/menu` | Catalog |
 | UC5 | Ordering `GET /customers/{id}/cart` (non-empty), `POST /customers/{id}/cart/items` | Catalog |
 | UC5 | Ordering `PATCH`, `DELETE /customers/{id}/cart/items/{itemId}`, `DELETE /customers/{id}/cart` | — |
-| UC6 | Ordering `POST /customers/{id}/orders` | Catalog |
+| UC6 | Ordering `GET /customers/{id}/cart` (preview), `POST /customers/{id}/orders` | Catalog |
 | UC6 (7a) | Ordering `POST /orders/{id}/cancel` | — |
 | UC7, UC8 | Ordering `GET /customers/{id}/orders` | Delivery, for orders that reached acceptance |
 | UC11 | Catalog `POST /owners/login`, `GET`, `POST /restaurants/{id}/menu`, `PATCH /restaurants/{id}/menu/{itemId}` | — |
+| UC12 | Catalog `POST /owners/login` | — |
 | UC12 | Ordering `GET /restaurants/{id}/orders` | Delivery, for orders that reached acceptance |
 | UC12 | Ordering `POST /orders/{id}/accept` | Delivery |
 | UC12 | Ordering `POST /orders/{id}/reject`, `POST /orders/{id}/ready` | — |
