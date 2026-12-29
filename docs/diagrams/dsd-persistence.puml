@@ -29,13 +29,16 @@ user -> main : start the service on port 8001
 main -> repo ** : SqliteRestaurantRepository(db : sqlite3.Connection)
 repo -> db : PRAGMA foreign_keys = ON
 main -> repo : seed(path : Path) : None
+repo -> repo : _create_or_check_tables()
 repo -> db : SELECT name FROM sqlite_master WHERE type = 'table'
 db --> repo : table names
 alt first start: the database has no tables
   repo -> db : run schema.sql in one transaction
 else later start: the tables exist
-  repo -> db : PRAGMA integrity_check, PRAGMA foreign_key_check
-  db --> repo : results
+  opt all required tables are present
+    repo -> db : PRAGMA integrity_check, then PRAGMA foreign_key_check if healthy
+    db --> repo : results
+  end
   break a table is missing or a check fails (R-7)
     repo --> main : raises RuntimeError
     main --> user : Catalog did not start. The Catalog database is damaged: ...
@@ -45,7 +48,7 @@ end
 repo -> db : SELECT 1 FROM restaurants
 db --> repo : a row, or none
 opt the database holds no restaurants
-  repo -> file : read the restaurants
+  repo -> file : _read_file(path) reads the restaurants
   file --> repo : JSON text
   repo -> restaurant ** : Restaurant(...) with Money, OpeningHours and MenuItems
   note over repo, restaurant
@@ -54,10 +57,13 @@ opt the database holds no restaurants
   end note
   break the file is missing or a value is invalid (R-6)
     repo --> main : raises RuntimeError
-    main --> user : Catalog did not start. Could not read restaurants.json.\nor Catalog did not start. Invalid data in restaurants.json: ...
+    main --> user : Catalog did not start. Could not read <path>.\nor Catalog did not start. Invalid data in <path>: ...
   end
   group one transaction for all restaurants
-    repo -> db : INSERT INTO restaurants, opening_hours, menu_items
+    loop each restaurant
+      repo -> repo : _write(restaurant)
+      repo -> db : write restaurant, opening_hours and menu_items
+    end
   end
 end
 
@@ -72,7 +78,7 @@ end
 main -> catalog ** : Catalog(restaurants : RestaurantRepository, clock : Clock)
 main --> user : the service answers on port 8001
 note over user, main
-  main.py writes a failed start to logs/catalog.log and exits.
+  After logging is configured, main.py logs startup failures to logs/catalog.log and exits.
   No request is answered with partial data, and the other services keep running.
 end note
 
@@ -84,6 +90,7 @@ note over catalog
 end note
 catalog -> repo : save(restaurant : Restaurant) : None
 group one transaction
+  repo -> repo : _write(restaurant)
   repo -> db : INSERT INTO restaurants ... ON CONFLICT (id) DO UPDATE
   repo -> db : DELETE FROM opening_hours WHERE restaurant_id = ?\nINSERT INTO opening_hours VALUES (?, ?, ?, ?)
   repo -> db : DELETE FROM menu_items WHERE restaurant_id = ?\nINSERT INTO menu_items VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -111,7 +118,7 @@ legend bottom
   Protected Variations = RestaurantRepository
 
   SOLID:
-  Single Responsibility = only the dal knows SQL and the seed file.
-  Dependency Inversion = the domain owns RestaurantRepository. main.py creates the SQLite class and passes it to Catalog.
+  Single Responsibility (SRP) = only the dal knows SQL and the seed file.
+  Dependency Inversion (DIP) = the domain owns RestaurantRepository. main.py creates the SQLite class and passes it to Catalog.
 endlegend
 @enduml

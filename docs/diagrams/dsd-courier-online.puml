@@ -9,7 +9,7 @@ skinparam NoteFontSize 11
 actor "courier C01\n(console client)" as actor
 
 box "Delivery service (8003)" #EEF5FF
-  participant "routes : CourierRoutes" as routes <<router>>
+  participant "courier_routes" as routes <<router>>
   participant "desk : DeliveryDesk" as desk <<Controller>>
   participant "uow : UnitOfWork" as uow
   participant "couriers : CourierRepository" as couriers
@@ -35,12 +35,12 @@ note over uow
   BEGIN IMMEDIATE: an assignment at the same
   moment cannot choose this courier as well.
 end note
-desk -> desk : require_courier(uow : UnitOfWork, id : str) : Courier
+desk -> desk : _require_courier(uow : UnitOfWork, id : str) : Courier
 desk -> couriers : get(id : str) : Courier | None
 couriers --> desk : Courier | None
 break the courier is unknown
   desk --> routes : raises NotFound
-  routes --> actor : 404 {"detail": "Courier C99 is unknown."}
+  routes --> actor : 404 {"detail": "Courier C01 is unknown."}
 end
 desk -> courier : go_online() : None
 break the courier is already online
@@ -49,7 +49,7 @@ break the courier is already online
   routes --> actor : 409 {"detail": "Courier C01 is already online."}
 end
 
-desk -> desk : offer_waiting_order(uow : UnitOfWork, courier : Courier) : Job | None
+desk -> desk : _offer_waiting_order(uow : UnitOfWork, courier : Courier) : Job | None
 desk -> waiting : list_oldest_first() : list[WaitingEntry]
 waiting --> desk : list[WaitingEntry]
 desk -> dispatcher : choose_waiting(queue : list[WaitingEntry]) : WaitingEntry | None
@@ -60,6 +60,7 @@ note over waiting, dispatcher
   at FOODFLOW_TIME after a restart.
 end note
 opt an order is waiting (BR-15)
+  desk -> desk : _create_job(uow, courier, entry.order_id, entry.restaurant_district)
   desk -> courier : take_job(order_id : int) : None
   desk -> job ** : Job(order_id, courier_id, restaurant_district,\nASSIGNED, assigned_at)
   desk -> jobs : add(job : Job) : None
@@ -83,7 +84,7 @@ end note
 actor -> routes : POST /couriers/C01/offline
 routes -> desk : go_offline(id : str) : Courier
 desk -> uow : ~__enter__() : UnitOfWork
-desk -> desk : require_courier(uow : UnitOfWork, id : str) : Courier
+desk -> desk : _require_courier(uow : UnitOfWork, id : str) : Courier
 desk -> couriers : get(id : str) : Courier | None
 couriers --> desk : Courier | None
 note over desk, couriers : An unknown courier is refused with 404, as in part 1.
@@ -101,20 +102,17 @@ routes --> actor : 200 CourierOut {courierId, name, online: false,\ndistrict, cu
 note over actor, desk
   A refusal leaves the unit of work without commit(), so nothing is saved.
   Neither operation calls Ordering, so both work while Ordering is down.
-  A malformed ID is refused with 400. Every request and refusal is logged in logs/delivery.log.
+  _require_courier rejects a malformed ID with 400. Every request and refusal is logged in logs/delivery.log.
 end note
 
 legend bottom
   Change log (I2 -> I3): replaces dsd-courier-ops. HTTP requests to Delivery replace the CourierMenu calls to Courier.
   Waiting orders are now entries in Delivery's own queue. Pick-up moved to dsd-pickup-deliver.puml.
 
-  GRASP:
-  Controller = DeliveryDesk
-  Information Expert = Courier (is it free, may it go offline)
-  Creator = DeliveryDesk (Job)
-  Pure Fabrication = Dispatcher
-
-  SOLID:
-  Dependency Inversion = the domain owns UnitOfWork and the repositories and the Sqlite classes implement them.
+  GRASP Controller · DeliveryDesk coordinates each request.
+  GRASP Information Expert (BR-16) · Courier knows whether it is free and may go offline.
+  GRASP Creator · DeliveryDesk creates the Job.
+  GRASP Pure Fabrication (BR-15) · Dispatcher chooses the first waiting entry.
+  SOLID DIP, ISP · The domain owns UnitOfWork and the small repository Protocols that the SQLite classes implement.
 endlegend
 @enduml

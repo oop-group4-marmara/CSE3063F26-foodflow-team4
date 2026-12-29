@@ -1,15 +1,15 @@
 # Delivery API · Iteration 3 (D3)
 
-**FastAPI · port 8003** · [Service boundaries](../service-decomposition.md) · [Python DCD](../diagrams/dcd-delivery.puml) · [Requirements](../supplementary-spec.md#f-functionality)
+**FastAPI · port 8003** · [Service boundaries](../service-decomposition.md) · [Python DCD](../diagrams/dcd-delivery.puml) · [Design audit](../diagrams/design-audit.md) · [Requirements](../supplementary-spec.md#f-functionality)
 
 **Change log (I2 → I3).** HTTP requests replace console calls to the courier objects. Delivery owns courier state (online, current district, job), jobs, the waiting queue and its own copy of the district distances used for BR-15. It asks Ordering to change an order's status and to describe the order, and Ordering asks it for assignments, so neither service needs access to another database. F-26–F-30, BR-15 and BR-16 live here. Review round: Delivery settles a replayed pick-up or delivery and removes stale jobs by itself, using only endpoints that already exist in Ordering. The current job shows `orderStatus` and answers 503 when Ordering is down. A replay of pick-up or delivery gets the same 200 again, whether Delivery or Ordering holds the record of the first call. The stale-job cleanup replaces a withdrawal call, because Ordering's API is the fixed contract and has none.
 
 ## How to read the tables
 
 - Send UTF-8 JSON. Each `In` type is a Pydantic request body. Braces list the required JSON fields. A dash means no body. Names in the success column refer to the [JSON fields](#json-fields) below.
-- In a courier path, `{id}` is the courier ID such as `C01`. In an order path, `{orderId}` is the positive integer order number that Ordering issued. Couriers identify themselves with ID and PIN at login only. Later requests name the courier in the path.
+- In a courier path, `{id}` is a courier ID of the form `C` followed by exactly two digits, such as `C01`. In an order path, `{orderId}` is the positive integer order number that Ordering issued, at most 2⁶³ − 1. Send `orderId` in an assignment body as a JSON integer. Couriers identify themselves with ID and PIN at login only. Later requests name the courier in the path.
 - A refusal returns `{"detail":"…"}` with one actionable message. **400** covers malformed input on every route (including FastAPI validation errors) and a wrong PIN, **404** a missing resource, **409** a conflict with current state or business rule, and **503** an unavailable Ordering service. The tables identify specific failures. Refusals leave local state unchanged, with one exception described under [Jobs](#jobs).
-- Each router parses the request, calls one domain method and maps the result. Log every request and refusal in `logs/delivery.log` using the route, outcome and reason. Omit PINs and request bodies.
+- Route functions parse the request, call the domain and map the result. Middleware logs requests and refusals in `logs/delivery.log` using the route, outcome and reason. Omit PINs and request bodies.
 
 ## Couriers
 
@@ -26,14 +26,14 @@ Couriers come from `couriers.json` on first start: name, start district and PIN,
 
 | Method | Path | Request | Success | Errors |
 | --- | --- | --- | --- | --- |
-| POST | `/couriers/{id}/pickup/{orderId}` | — | 200 `Job` · `PICKED_UP` (also for a replay) | 400 invalid ID, 404 courier or order, 409 assigned to another courier, still waiting, already `DELIVERED`, or Ordering refused (for example not `READY`, or the order was cancelled and its job removed), 503 Ordering |
-| POST | `/couriers/{id}/deliver/{orderId}` | — | 200 `Job` · `DELIVERED` (also for a replay) | 400 invalid ID, 404 courier or order, 409 assigned to another courier, still `ASSIGNED`, or Ordering refused, 503 Ordering |
+| POST | `/couriers/{id}/pickup/{orderId}` | — | 200 `Job` · `PICKED_UP` (also for a replay) | 400 invalid ID, 404 courier or order, 409 assigned to another courier, still waiting, already `DELIVERED`, concurrent change or Ordering refused (for example not `READY`, or the order was cancelled and its job removed), 503 Ordering |
+| POST | `/couriers/{id}/deliver/{orderId}` | — | 200 `Job` · `DELIVERED` (also for a replay) | 400 invalid ID, 404 courier or order, 409 assigned to another courier, still waiting, still `ASSIGNED`, concurrent change or Ordering refused, 503 Ordering |
 
 **Pick up and deliver (BR-14, BR-15, BR-16).**
 
 1. `DeliveryDesk` checks its own rules first: the courier exists, the order has a job, the job belongs to this courier, and the job is in the right state. If the job already holds the target state (`PICKED_UP` on pick-up, `DELIVERED` on delivery), the request is a replay: Delivery answers 200 with the stored job, does not call Ordering and changes nothing. The `Job` is the whole response, so no earlier answer needs storing. The refusal names the assigned courier, for example `Order #1002 is assigned to C01.`
-2. It calls Ordering to change the order's status. Ordering alone decides whether the order is `READY` (pick-up) or `PICKED_UP` (delivery).
-3. It saves the job and courier in one SQLite transaction. After a delivery, `Courier.finish_job` frees the courier and sets its district to the `deliveryDistrict` that Ordering returned. The oldest waiting order, if any, becomes the courier's new job in the same transaction.
+2. After the read transaction closes, the desk applies `Job.pick_up` or `Job.deliver` to a copy using the local clock. Only then does it ask Ordering to change the order. Ordering requires `READY` for pick-up and `PICKED_UP` for delivery.
+3. In a new transaction, the desk saves the copy against the original job status. Pick-up changes only the job. On delivery the desk reloads the courier, calls `Courier.finish_job` with the returned district, offers the first waiting order and saves the courier before committing.
 
 Delivery does not keep the delivery address. It needs only the district from Ordering's answer.
 
@@ -48,9 +48,9 @@ Delivery does not keep the delivery address. It needs only the district from Ord
 | POST | `/assignments` | `AssignmentIn` `{orderId, restaurantDistrict}` | 200 `Assignment`; null `courierId` means the order waits | 400 invalid ID or unknown district |
 | GET | `/assignments/{orderId}` | — | 200 `Assignment` from the assignment history | 400 invalid ID, 404 unknown order |
 
-**Assign (F-26–F-30, BR-15, BR-16).** `Dispatcher.choose_courier` takes the online couriers without a job. It picks the one whose current district is nearest to the restaurant's district, using the distance table (`sameDistrictKm` inside one district). Ties go to the lowest courier ID. Delivery and Ordering load identical copies of `districts.json`, so a district that Ordering sends is always known and the 400 for an unknown district does not occur in normal operation (Ordering's gateway maps only `GatewayUnavailable`). If nobody qualifies, the order joins the waiting queue and the answer has a null courier. Repeating the call for the same order returns the stored result, so Ordering can retry after a lost reply.
+**Assign (F-26–F-30, BR-15, BR-16).** `Dispatcher.choose_courier` takes the online couriers without a job. It picks the one whose current district is nearest to the restaurant's district, using the distance table (`sameDistrictKm` inside one district). Ties go to the lowest courier ID. Delivery validates the district against its own `DistrictMap` before looking up a previous assignment. Ordering propagates a 400 for an unknown district. If nobody qualifies, the order joins the waiting queue and the answer has a null courier. Repeating the call for the same order returns the stored result, so Ordering can retry after a lost reply.
 
-**Late assignment.** When a courier goes online or delivers, `Dispatcher.choose_waiting` gives them the waiting order that was accepted first. Ordering is not told. It asks `GET /assignments/{orderId}` when it lists an order that reached acceptance. A waiting order answers with a null courier. Orders already picked up or delivered keep their courier in the history.
+**Late assignment.** When a courier goes online, delivers or releases a stale job, `Dispatcher.choose_waiting` gives them the first entry by queue insertion position. The stored `queued_at` time can go backwards when a service restarts with `FOODFLOW_TIME`. Ordering is not told. It asks `GET /assignments/{orderId}` when it lists an order that reached acceptance. A waiting order answers with a null courier. Orders already picked up or delivered keep their courier in the history.
 
 
 ## JSON fields
@@ -81,7 +81,7 @@ The domain owns the [gateway Protocols](../diagrams/dcd-delivery.puml). `main.py
 
 **Unavailable service.** A timeout, a connection failure or an unusable reply (such as a 500) raises `GatewayUnavailable`. The API returns 503 without saving local changes, for example `{"detail":"Ordering is unavailable. Try again in a moment."}`. A 404 or 409 from Ordering raises `GatewayRefused`, which carries the status. The API returns 409 with Ordering's message and saves nothing, with two exceptions: the stale-job removal (see Jobs) and a settled replay (see Repeated transitions below), where Delivery saves. Delivery's own routes (`login`, `online`, `offline` and `/assignments`) never call Ordering, so they work while it is down. `GET /couriers/{id}/job` calls Ordering only for a courier with a job and answers 503 when Ordering is down.
 
-**Concurrent changes (BR-16).** Every local unit of work starts with `BEGIN IMMEDIATE`, so assignment and a courier going online cannot choose the same courier at once. Pick-up and delivery call Ordering between two units of work. `DeliveryDesk` captures the job's original status first. `SqliteJobRepository.save` checks it in the same update that writes the new state (`WHERE order_id = ? AND status = ?`). If no row matches, it rolls back and raises `JobStatusConflict`. The API returns 409 and discards the stale result.
+**Concurrent changes (BR-16).** Every local unit of work starts with `BEGIN IMMEDIATE`, so assignment and a courier going online cannot choose the same courier at once. Pick-up and delivery call Ordering between two units of work. `DeliveryDesk` captures the job's original status first. `SqliteJobRepository.save` checks it in the same update that writes the new state (`WHERE order_id = ? AND status = ?`). If no row matches, the repository rolls back and raises `JobStatusConflict`. The API returns 409 and discards the stale result.
 
 **Repeated transitions.** There are two replay cases, and both answer 200.
 1. *Delivery saved the first call.* The job already holds the target state, so Delivery answers from its own record without calling Ordering (see step 1 under Jobs).
@@ -91,4 +91,4 @@ For any other status the original 409 stands, or the stale-job rule under Jobs a
 
 **Persistence (BR-18).** Delivery uses parameterised `sqlite3` queries. On first start it loads `couriers.json` and its private copy of `districts.json`. On restart it restores couriers (online state, district, job), jobs and the waiting queue. Damaged state stops startup with a clear error.
 
-**OpenAPI.** The API implementation in [#189](https://github.com/oop-group4-marmara/CSE3063F26-foodflow-team4/issues/189) exports FastAPI's `/openapi.json` as `docs/api/delivery.openapi.json`.
+**OpenAPI.** The API implementation in [#189](https://github.com/oop-group4-marmara/CSE3063F26-foodflow-team4/issues/189) provides `/openapi.json`. See the [checked-in schema](delivery.openapi.json).

@@ -10,7 +10,7 @@ actor "customer\n(console client)" as customer
 actor "owner\n(console client)" as owner
 
 box "Ordering service (8002)" #FFF4E6
-  participant "routes : OrderRoutes" as routes <<router>>
+  participant "order_routes" as routes <<router>>
   participant "actions : OrderActions" as actions <<Controller>>
   participant "orders : OrderRepository" as orders
   participant "order : Order" as order
@@ -35,8 +35,8 @@ break order is unknown
 end
 orders --> actions : Order
 note over actions, orders
-  OrderActions keeps expected_status = order.status
-  and changes a copy of the order.
+  OrderActions._transition records the original status and edits a copy.
+  For both requests, Controllers.edit_orders commits after StatusOut.of succeeds.
 end note
 actions -> order : cancel(customer_id : int) : None
 break the order belongs to another customer
@@ -61,11 +61,11 @@ end
 actions --> routes : Order
 routes --> customer : 200 StatusOut {orderId, status: CANCELLED}
 
-== Reject: the owner of the restaurant, only while it is PLACED and with a reason (BR-13, BR-14) ==
+== Alternative to cancellation · Reject a PLACED order with a reason (BR-13, BR-14) ==
 
 owner -> routes : POST /orders/1002/reject {"reason": "Out of bread"}\nX-Restaurant-Id: R01
 routes -> actions : reject(id : int, owner_id : str, reason : str) : Order
-actions -> actions : for_owner(id : int, owner_id : str) : Order
+actions -> actions : _for_owner(id : int, owner_id : str) : Order
 actions -> orders : get(id : int) : Order
 orders --> actions : Order
 break the order is unknown or belongs to another restaurant
@@ -98,11 +98,11 @@ actions --> routes : Order
 routes --> owner : 200 StatusOut {orderId, status: REJECTED}
 
 note over customer, actions
-  Neither operation calls Catalog or Delivery, because a PLACED order has no courier.
+  Both operations use only the order stored in Ordering.
   If an acceptance is running at the same time, dsd-pickup-deliver.puml (failure scenario 5)
   shows how Delivery removes the job it may have created.
   A malformed request is refused with 400 before OrderActions is called.
-  The router logs every request and refusal in logs/ordering.log.
+  Ordering middleware logs requests and refusals in logs/ordering.log.
 end note
 
 legend bottom
@@ -114,7 +114,7 @@ legend bottom
   Information Expert = Order (its customer), OrderStatus (the allowed changes)
 
   SOLID:
-  Single Responsibility = OrderStatus alone holds the rules of BR-14.
-  Dependency Inversion = the domain owns OrderRepository and SqliteOrderRepository implements it.
+  Single Responsibility (SRP) = OrderStatus alone holds the rules of BR-14.
+  Dependency Inversion (DIP) = the domain owns OrderRepository and SqliteOrderRepository implements it.
 endlegend
 @enduml
