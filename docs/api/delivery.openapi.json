@@ -1,0 +1,858 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FoodFlow Delivery",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/couriers/login": {
+      "post": {
+        "tags": [
+          "Couriers and jobs"
+        ],
+        "summary": "Login",
+        "operationId": "login_couriers_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourierOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/couriers/{id}/online": {
+      "post": {
+        "tags": [
+          "Couriers and jobs"
+        ],
+        "summary": "Go Online",
+        "operationId": "go_online_couriers__id__online_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourierOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/couriers/{id}/offline": {
+      "post": {
+        "tags": [
+          "Couriers and jobs"
+        ],
+        "summary": "Go Offline",
+        "operationId": "go_offline_couriers__id__offline_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourierOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/couriers/{id}/job": {
+      "get": {
+        "tags": [
+          "Couriers and jobs"
+        ],
+        "summary": "Current Job",
+        "operationId": "current_job_couriers__id__job_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentJobOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/couriers/{id}/pickup/{orderId}": {
+      "post": {
+        "tags": [
+          "Couriers and jobs"
+        ],
+        "summary": "Pick Up",
+        "operationId": "pick_up_couriers__id__pickup__orderId__post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "title": "Orderid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/couriers/{id}/deliver/{orderId}": {
+      "post": {
+        "tags": [
+          "Couriers and jobs"
+        ],
+        "summary": "Deliver",
+        "operationId": "deliver_couriers__id__deliver__orderId__post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "title": "Orderid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/assignments": {
+      "post": {
+        "tags": [
+          "Assignments"
+        ],
+        "summary": "Create",
+        "operationId": "create_assignments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assignments/{orderId}": {
+      "get": {
+        "tags": [
+          "Assignments"
+        ],
+        "summary": "Get",
+        "operationId": "get_assignments__orderId__get",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "title": "Orderid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorOut"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AddressOut": {
+        "properties": {
+          "district": {
+            "type": "string",
+            "title": "District"
+          },
+          "street": {
+            "type": "string",
+            "title": "Street"
+          }
+        },
+        "type": "object",
+        "required": [
+          "district",
+          "street"
+        ],
+        "title": "AddressOut"
+      },
+      "AssignmentIn": {
+        "properties": {
+          "orderId": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "title": "Orderid"
+          },
+          "restaurantDistrict": {
+            "type": "string",
+            "title": "Restaurantdistrict"
+          }
+        },
+        "type": "object",
+        "required": [
+          "orderId",
+          "restaurantDistrict"
+        ],
+        "title": "AssignmentIn"
+      },
+      "AssignmentOut": {
+        "properties": {
+          "orderId": {
+            "type": "integer",
+            "title": "Orderid"
+          },
+          "courierId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Courierid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "orderId",
+          "courierId"
+        ],
+        "title": "AssignmentOut"
+      },
+      "CourierOut": {
+        "properties": {
+          "courierId": {
+            "type": "string",
+            "title": "Courierid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "online": {
+            "type": "boolean",
+            "title": "Online"
+          },
+          "district": {
+            "type": "string",
+            "title": "District"
+          },
+          "currentOrderId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currentorderid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "courierId",
+          "name",
+          "online",
+          "district",
+          "currentOrderId"
+        ],
+        "title": "CourierOut",
+        "description": "A courier without the PIN."
+      },
+      "CurrentJobOut": {
+        "properties": {
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobViewOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "job"
+        ],
+        "title": "CurrentJobOut"
+      },
+      "ErrorOut": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorOut"
+      },
+      "JobOut": {
+        "properties": {
+          "orderId": {
+            "type": "integer",
+            "title": "Orderid"
+          },
+          "courierId": {
+            "type": "string",
+            "title": "Courierid"
+          },
+          "restaurantDistrict": {
+            "type": "string",
+            "title": "Restaurantdistrict"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "assignedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Assignedat"
+          },
+          "pickedUpAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pickedupat"
+          },
+          "deliveredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliveredat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "orderId",
+          "courierId",
+          "restaurantDistrict",
+          "status",
+          "assignedAt",
+          "pickedUpAt",
+          "deliveredAt"
+        ],
+        "title": "JobOut"
+      },
+      "JobStatus": {
+        "type": "string",
+        "enum": [
+          "ASSIGNED",
+          "PICKED_UP",
+          "DELIVERED"
+        ],
+        "title": "JobStatus"
+      },
+      "JobViewOut": {
+        "properties": {
+          "orderId": {
+            "type": "integer",
+            "title": "Orderid"
+          },
+          "courierId": {
+            "type": "string",
+            "title": "Courierid"
+          },
+          "restaurantDistrict": {
+            "type": "string",
+            "title": "Restaurantdistrict"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "assignedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Assignedat"
+          },
+          "pickedUpAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pickedupat"
+          },
+          "deliveredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliveredat"
+          },
+          "order": {
+            "$ref": "#/components/schemas/OrderInfoOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "orderId",
+          "courierId",
+          "restaurantDistrict",
+          "status",
+          "assignedAt",
+          "pickedUpAt",
+          "deliveredAt",
+          "order"
+        ],
+        "title": "JobViewOut"
+      },
+      "LoginIn": {
+        "properties": {
+          "courierId": {
+            "type": "string",
+            "title": "Courierid"
+          },
+          "pin": {
+            "type": "string",
+            "title": "Pin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "courierId",
+          "pin"
+        ],
+        "title": "LoginIn"
+      },
+      "OrderInfoOut": {
+        "properties": {
+          "restaurant": {
+            "$ref": "#/components/schemas/RestaurantRefOut"
+          },
+          "deliveryAddress": {
+            "$ref": "#/components/schemas/AddressOut"
+          },
+          "orderStatus": {
+            "$ref": "#/components/schemas/OrderStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "restaurant",
+          "deliveryAddress",
+          "orderStatus"
+        ],
+        "title": "OrderInfoOut"
+      },
+      "OrderStatus": {
+        "type": "string",
+        "enum": [
+          "PLACED",
+          "ACCEPTED",
+          "READY",
+          "PICKED_UP",
+          "DELIVERED",
+          "REJECTED",
+          "CANCELLED"
+        ],
+        "title": "OrderStatus"
+      },
+      "RestaurantRefOut": {
+        "properties": {
+          "restaurantId": {
+            "type": "string",
+            "title": "Restaurantid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "district": {
+            "type": "string",
+            "title": "District"
+          }
+        },
+        "type": "object",
+        "required": [
+          "restaurantId",
+          "name",
+          "district"
+        ],
+        "title": "RestaurantRefOut"
+      }
+    }
+  }
+}
