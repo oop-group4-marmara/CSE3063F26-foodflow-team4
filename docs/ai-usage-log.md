@@ -54,3 +54,4 @@ Undisclosed use is treated as an academic-integrity violation (see the syllabus)
 | 29.12.2026 | Ahmad | Claude | Write the run scripts and update the README for #192. | Reviewed in PR #244 and merged. |
 | 29.12.2026 | Cihangir | Codex | Align the API tables and design diagrams with the final code for #199. | Reviewed in PR #245 and merged. |
 | 29.12.2026 | Ali Eren | Claude | Update the use cases and the use-case diagram for #195. | Reviewed in PR #246 and merged. |
+| 29.12.2026 | Çağatay Kağan | Claude | Draft the Iteration 3 report for #201 from the merged code, documents, issues and pull requests. | Draft. The members check and correct it in the pull request. |
